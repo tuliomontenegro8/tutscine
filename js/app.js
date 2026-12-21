@@ -6,6 +6,7 @@ import { installDemo } from './demo.js';
 import { ARTS, coupleArt } from './art.js';
 import { STICKERS, sticker, hasSticker } from './stickers.js';
 import { VIBES, genresOf, recommendations, hideRec } from './recs.js';
+import { computeRetro, shareText } from './retro.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -522,6 +523,59 @@ function tasteSheet() {
   });
 }
 
+/* ---------------- Retrospectiva ---------------- */
+function retroScreen(couple) {
+  const years = [...new Set(state.entries.map(e => String(e.watched_on || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const now = String(new Date().getFullYear());
+  let year = years.includes(now) ? now : (years[0] || now);
+  let slides = [], i = 0, timer = null;
+  const el = document.createElement('div');
+  el.className = 'retro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Retrospectiva');
+  document.body.append(el);
+  document.body.style.overflow = 'hidden';
+  const close = () => { clearTimeout(timer); el.remove(); document.body.style.overflow = ''; };
+  const art = () => couple ? coupleArt(state.couple.art) : sticker(hasSticker(me()?.avatar) ? me().avatar : 'claquete');
+  const body = s => {
+    if (s.kind === 'intro') return `<div class="r-art">${art()}</div><h1>${s.title}</h1><p class="r-sub">${s.sub}</p>
+      <div class="r-years">${[...years, 'tudo'].map(y => `<button data-year="${y}" aria-pressed="${y === year}">${y === 'tudo' ? 'Desde sempre' : y}</button>`).join('')}</div><p class="r-hint">Toque para avançar</p>`;
+    if (s.kind === 'big') return `<p class="r-big${String(s.big).length > 8 ? ' long' : ''}">${s.big}</p><h2>${s.title}</h2><p class="r-sub">${s.sub}</p>`;
+    if (s.kind === 'poster') return `<p class="r-eyebrow">${s.eyebrow}</p><div class="r-poster">${poster(s.t, 'w342')}</div><h2>${s.title}</h2><p class="r-sub">${s.sub}</p>`;
+    if (s.kind === 'versus') return `<p class="r-eyebrow">${s.eyebrow}</p>${s.t ? `<div class="r-poster sm">${poster(s.t, 'w185')}</div>` : ''}<h2>${s.title}</h2>
+      <div class="r-vs"><div><small>${esc(s.a[0])}</small><b>${fmt(s.a[1])}</b></div><span>x</span><div><small>${esc(s.b[0])}</small><b>${fmt(s.b[1])}</b></div></div><p class="r-sub">${s.sub}</p>`;
+    return `<div class="r-art">${art()}</div><h1>${s.title}</h1><p class="r-sub">${s.sub}</p>
+      <div class="r-actions"><button class="btn" data-r="share">Compartilhar</button><button class="btn ghost" data-r="again">Ver de novo</button><button class="btn ghost" data-r="close">Fechar</button></div>`;
+  };
+  const draw = () => {
+    clearTimeout(timer);
+    const s = slides[i];
+    el.dataset.bg = i % 3;
+    el.innerHTML = `<div class="r-bars">${slides.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}" style="--d:${prefs.foco ? 0 : 6}s"></i>`).join('')}</div>
+      <button class="r-close" data-r="close" aria-label="Fechar">×</button>
+      <div class="r-slide rs-${s.kind}">${body(s)}</div>`;
+    if (!prefs.foco && s.kind !== 'outro' && s.kind !== 'intro') timer = setTimeout(() => go1(1), 6000);
+  };
+  const go1 = d => { const n = i + d; if (n < 0) return; if (n >= slides.length) return; i = n; draw(); };
+  const build = () => { slides = computeRetro({ year, couple, blind }); i = 0; draw(); };
+  el.onclick = async e => {
+    const y = e.target.closest('[data-year]'); if (y) { year = y.dataset.year; return build(); }
+    const r = e.target.closest('[data-r]');
+    if (r) {
+      if (r.dataset.r === 'close') return close();
+      if (r.dataset.r === 'again') { i = 0; return draw(); }
+      if (r.dataset.r === 'share') {
+        const txt = `${couple ? 'Retrospectiva ' + state.couple.name : 'Minha retrospectiva'} no Tutscine (${year === 'tudo' ? 'desde sempre' : year})\n\n${shareText(slides)}\n\n${location.origin + location.pathname}`;
+        try { if (navigator.share) await navigator.share({ text: txt }); else { await navigator.clipboard.writeText(txt); toast('Copiado! É só colar onde quiser.'); } } catch { }
+        return;
+      }
+    }
+    const x = e.clientX / innerWidth;
+    go1(x < .3 ? -1 : 1);
+  };
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') go1(1); if (e.key === 'ArrowLeft') go1(-1); });
+  el.tabIndex = -1; el.focus();
+  build();
+}
+
 /* ---------------- Avisos ---------------- */
 const seenKey = () => 'tutscine-seen-' + state.user?.id;
 const lastSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch { return 0; } };
@@ -588,7 +642,7 @@ function personView(id) {
   return `${mine ? '' : '<a class="back" href="#/amigos">‹ Amigos</a>'}${mine ? nudgeBox() : ''}<section class="hero">
       ${heroArt()}
       <h1>${esc(spaceName(p))}</h1>
-      <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém. <button class="link inline" data-act="me">Renomear</button>' : `O que ${esc(first(p))} viu e achou.`}</p>
+      <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém. <button class="link inline" data-act="me">Renomear</button> · <button class="link inline" data-act="retro-me">Minha retrospectiva</button>' : `O que ${esc(first(p))} viu e achou.`}</p>
       <div class="stats"><div><b>${list.length}</b><small>vistos</small></div><div><b>${fmt(avg(rated))}</b><small>nota média</small></div>${state.members.length > 1 ? `<div><b>${list.filter(e => e.together).length}</b><small>vistos juntos</small></div>` : ''}${tags[0] ? `<div><b style="font-size:20px;line-height:1.5">${esc(tags[0])}</b><small>tag mais usada</small></div>` : ''}</div>
     </section>
     ${list.length ? `<div class="chips" data-filter="${esc(p.id)}">${[['todos', 'Todos'], ['movie', 'Filmes'], ['tv', 'Séries'], ...tags.slice(0, 8).map(t => [t, '#' + t])].map(([v, l]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${f === v}">${esc(l)}</button>`).join('')}</div>
@@ -676,6 +730,7 @@ function togetherView() {
       <p class="eyebrow">Sessão Compartida</p>
       <h1>${esc(c.name)}</h1>
       <p>${esc(c.tagline || 'O que vocês viram juntos: a nota de cada um lado a lado e a opinião do casal.')}</p>
+      <button class="btn retro-btn" data-act="retro-couple">✨ Retrospectiva de vocês</button>
       <div class="stats"><div><b>${items.length}</b><small>vistos juntos</small></div><div><b>${fmt(avg(sr))}</b><small>nota do casal</small></div><div><b>${sync == null ? '–' : sync + '%'}</b><small>sintonia</small></div>${days != null && days >= 0 ? `<div><b>${days.toLocaleString('pt-BR')}</b><small>dias juntos</small></div>` : ''}</div>
       <button class="btn ghost edit" data-act="custom">Personalizar</button>
     </section>
@@ -876,6 +931,8 @@ view.addEventListener('click', async e => {
   const dec = t.closest('[data-decline]'); if (dec) { await friends.remove(dec.dataset.decline).catch(fail); return; }
   const act = t.closest('[data-act]')?.dataset.act;
   if (act === 'me') return meSheet();
+  if (act === 'retro-couple') return retroScreen(true);
+  if (act === 'retro-me') return retroScreen(false);
   if (act === 'taste') return tasteSheet();
   if (act === 'recs-more') return fillRecs(true);
   if (act === 'rec-hide') { hideRec(t.closest('[data-act]').dataset.k); return fillRecs(); }

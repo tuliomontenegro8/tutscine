@@ -120,6 +120,40 @@ p { margin: 0; }
 .loved button .poster { outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .2s; }
 .loved button[aria-pressed="true"] .poster { outline-color: var(--tiffany); }
 .loved button[aria-pressed="true"]::after { content: '♥'; position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--tiffany); color: var(--espresso); font-size: 14px; }
+/* Retrospectiva */
+.retro-btn { margin-top: 14px; background: var(--espresso); color: #fff; }
+.retro { position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: auto 1fr; padding: calc(var(--top) + 14px) 18px calc(var(--bottom) + 24px); color: #fff8ef; cursor: pointer; user-select: none; outline: none;
+  background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--tiffany) 55%, transparent), transparent 55%), var(--panel); }
+.retro[data-bg="1"] { background: radial-gradient(circle at 80% 90%, color-mix(in srgb, var(--caramel) 60%, transparent), transparent 60%), var(--panel); }
+.retro[data-bg="2"] { background: linear-gradient(160deg, var(--tiffany), color-mix(in srgb, var(--tiffany) 45%, var(--panel))); color: var(--espresso); }
+.r-bars { display: flex; gap: 4px; max-width: 560px; width: 100%; margin: 0 auto; }
+.r-bars i { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 25%, transparent); overflow: hidden; position: relative; }
+.r-bars i.done { background: currentColor; }
+.r-bars i.on::after { content: ''; position: absolute; inset: 0; background: currentColor; transform-origin: left; animation: rbar var(--d) linear forwards; }
+@keyframes rbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.r-close { position: absolute; top: calc(var(--top) + 26px); right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: color-mix(in srgb, currentColor 15%, transparent); color: inherit; font-size: 24px; }
+.r-slide { align-self: center; justify-self: center; width: 100%; max-width: 520px; display: grid; gap: 14px; text-align: center; animation: rise .5s var(--ease) both; }
+.r-slide h1 { font-size: clamp(34px, 9vw, 52px); line-height: 1.05; }
+.r-slide h2 { font-size: clamp(24px, 6.5vw, 34px); line-height: 1.15; }
+.r-big { font-size: clamp(64px, 20vw, 120px); font-weight: 800; letter-spacing: -.04em; line-height: 1; animation: pop .6s var(--ease) both; }
+.r-big.long { font-size: clamp(44px, 12vw, 84px); overflow-wrap: anywhere; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } }
+.r-sub { opacity: .85; font-size: 17px; }
+.r-eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: 13px; font-weight: 700; opacity: .8; }
+.r-art { width: min(260px, 70vw); margin: 0 auto; }
+.r-art svg { width: 100%; height: auto; }
+.r-poster { width: min(200px, 52vw); margin: 0 auto; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .6); border-radius: 14px; transform: rotate(-3deg); }
+.r-poster.sm { width: 120px; }
+.r-vs { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.r-vs div { display: grid; gap: 2px; padding: 14px 20px; border-radius: 18px; background: color-mix(in srgb, currentColor 12%, transparent); min-width: 110px; }
+.r-vs b { font-size: 44px; line-height: 1; }
+.r-vs span { font-weight: 800; opacity: .7; }
+.r-years { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.r-years button { border: 0; border-radius: 99px; padding: 8px 14px; font-weight: 700; background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+.r-years button[aria-pressed="true"] { background: var(--tiffany); color: var(--espresso); }
+.r-hint { font-size: 13px; opacity: .6; }
+.r-actions { display: grid; gap: 8px; margin-top: 8px; }
+.r-actions .btn.ghost { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
 .perks { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .perk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
   animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }
