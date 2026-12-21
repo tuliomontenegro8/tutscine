@@ -156,6 +156,10 @@ p { margin: 0; }
 .r-actions .btn.ghost { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
 .rcode { font: 800 clamp(17px, 5.2vw, 28px)/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-align: center; padding: 18px 12px; margin: 14px 0 10px; border-radius: 18px; background: var(--tiffany-soft); color: var(--tiffany-ink); user-select: all; overflow-wrap: anywhere; }
 .me-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; margin: 0 0 16px; }
+.pw { position: relative; display: block; }
+.pw input { width: 100%; padding-right: 52px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 12px; }
+.pw-eye:hover { color: var(--ink); }
 .perks { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .perk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
   animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }

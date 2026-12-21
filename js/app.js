@@ -407,7 +407,7 @@ function meSheet() {
   const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
   openSheet(`${head('Você')}
     <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver? Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
-    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button></div>
+    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button></div>
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
@@ -428,6 +428,7 @@ function meSheet() {
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
     ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
     $('#me-push', s).onclick = () => { closeSheet(); setTimeout(activitySheet, 250); };
+    $('#me-pw', s).onclick = () => { closeSheet(); setTimeout(passwordSheet, 250); };
     $('#me-code', s).onclick = async () => {
       const b = $('#me-code', s);
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Gerar um novo? O antigo para de valer. Toque de novo'; return; }
@@ -525,6 +526,46 @@ function tasteSheet() {
       setTimeout(() => toast('Pronto! Suas sugestões estão em "Pra você".'), 300);
     };
     $('#t-skip', s).onclick = () => { closeSheet(); toast('Quando quiser, é só tocar em "Conte do que você gosta" no O que ver?'); };
+  });
+}
+
+/* ---------------- Mostrar senha (em todo campo de senha do app) ---------------- */
+const EYE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+function eyeify() {
+  document.querySelectorAll('input[type=password]:not([data-eye])').forEach(inp => {
+    inp.dataset.eye = 1;
+    const w = document.createElement('span'); w.className = 'pw';
+    inp.replaceWith(w); w.append(inp);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pw-eye'; b.innerHTML = EYE; b.setAttribute('aria-label', 'Mostrar senha');
+    b.onclick = e => { e.preventDefault(); const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = show ? EYE_OFF : EYE; b.setAttribute('aria-label', show ? 'Esconder senha' : 'Mostrar senha'); inp.focus(); };
+    w.append(b);
+  });
+}
+new MutationObserver(eyeify).observe(document.body, { childList: true, subtree: true });
+
+/* ---------------- Mudar senha ---------------- */
+function passwordSheet() {
+  openSheet(`${head('Mudar senha')}
+    <form class="form" id="f-pw">
+      <label class="f">Senha atual<input type="password" id="pw-old" autocomplete="current-password" required></label>
+      <label class="f">Senha nova<input type="password" id="pw-new" autocomplete="new-password" minlength="6" required></label>
+      <label class="f">Repita a senha nova<input type="password" id="pw-new2" autocomplete="new-password" minlength="6" required></label>
+      <p class="err" id="pw-err" hidden></p>
+      <button class="btn block" id="pw-go">Salvar senha nova</button>
+    </form>`, s => {
+    const err = m => { const e = $('#pw-err', s); e.textContent = m; e.hidden = false; $('#pw-go', s).disabled = false; };
+    $('#f-pw', s).onsubmit = async e => {
+      e.preventDefault(); $('#pw-go', s).disabled = true;
+      const old = $('#pw-old', s).value, nw = $('#pw-new', s).value;
+      if (nw.length < 6) return err('A senha nova precisa ter pelo menos 6 caracteres.');
+      if (nw !== $('#pw-new2', s).value) return err('As duas senhas novas não estão iguais.');
+      if (nw === old) return err('A senha nova é igual à atual.');
+      if (demo) { closeSheet(); return toast('Senha trocada! (Na prévia não existe senha de verdade.)'); }
+      try { await auth.signIn(state.user.email, old); } catch { return err('A senha atual não confere.'); }
+      try { await auth.newPassword(nw); closeSheet(); toast('Senha trocada!'); } catch (e2) { err(/weak|short/i.test(e2.message) ? 'Essa senha é fraca demais. Tenta outra.' : 'Não deu certo. Tenta de novo?'); }
+    };
   });
 }
 
