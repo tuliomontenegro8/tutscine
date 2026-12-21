@@ -1,0 +1,167 @@
+// Modo prévia: imita o Supabase e o TMDB com dados de exemplo, guardados só neste aparelho.
+// Serve para ver o visual e o fluxo antes de criar as contas. Some sozinho quando o config.js é preenchido.
+import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies } from './api.js';
+
+const T = 'u-tulio', I = 'u-isadora';
+const KEY = 'tutscine-demo-v1';
+const uid = () => Math.random().toString(36).slice(2, 10);
+const today = (d = 0) => { const x = new Date(); x.setDate(x.getDate() - d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
+// Catálogo de exemplo (sinopses curtas escritas para a prévia)
+const C = [
+  [1, 'movie', 'Questão de Tempo', 2013, [10749, 18, 14], 123, 'Um rapaz descobre que pode voltar no tempo e usa isso para acertar no amor e na família.'],
+  [2, 'movie', 'Parasita', 2019, [35, 53, 18], 133, 'Uma família pobre se infiltra, um a um, na casa de uma família rica.'],
+  [3, 'movie', 'Divertida Mente 2', 2024, [16, 10751, 35], 96, 'As emoções de Riley ganham companhia nova quando a adolescência chega.'],
+  [4, 'movie', 'Duna: Parte Dois', 2024, [878, 12], 166, 'Paul se une aos Fremen no deserto enquanto a guerra pelo planeta cresce.'],
+  [5, 'movie', 'Tudo em Todo Lugar ao Mesmo Tempo', 2022, [28, 12, 878, 35], 139, 'Uma dona de lavanderia precisa salvar o multiverso no meio de uma auditoria.'],
+  [6, 'movie', 'La La Land', 2016, [35, 18, 10749], 128, 'Uma atriz e um pianista se apaixonam enquanto perseguem seus sonhos em Los Angeles.'],
+  [7, 'movie', 'Corra!', 2017, [9648, 53, 27], 104, 'Um fim de semana na casa dos pais da namorada fica cada vez mais estranho.'],
+  [8, 'movie', 'Ainda Estou Aqui', 2024, [18], 137, 'Uma mãe reconstrói a família depois que o marido é levado pela ditadura.'],
+  [9, 'movie', 'Barbie', 2023, [35, 12], 114, 'Barbie sai da Barbielândia e descobre o mundo real.'],
+  [10, 'movie', 'Oppenheimer', 2023, [18, 36], 180, 'A história do físico por trás da bomba atômica.'],
+  [11, 'movie', 'Interestelar', 2014, [12, 18, 878], 169, 'Exploradores atravessam um buraco de minhoca para salvar a humanidade.'],
+  [12, 'movie', 'Vidas Passadas', 2023, [18, 10749], 106, 'Dois amigos de infância se reencontram depois de 20 anos.'],
+  [13, 'movie', 'Bacurau', 2019, [878, 53, 28], 131, 'Um povoado do sertão some do mapa e passa a ser caçado.'],
+  [14, 'movie', 'O Auto da Compadecida', 2000, [35, 12], 104, 'João Grilo e Chicó aprontam pelo sertão até o julgamento final.'],
+  [15, 'movie', 'Pobres Criaturas', 2023, [878, 10749, 35], 141, 'Uma jovem trazida de volta à vida sai para descobrir o mundo.'],
+  [16, 'movie', 'Entre Facas e Segredos', 2019, [35, 80, 9648], 130, 'Um detetive investiga a morte de um escritor rico e sua família suspeita.'],
+  [17, 'movie', 'Meu Malvado Favorito 4', 2024, [16, 10751, 35], 94, 'Gru e família fogem de um novo vilão com a ajuda dos minions.'],
+  [18, 'movie', 'Um Lugar Silencioso', 2018, [27, 18, 878], 90, 'Uma família sobrevive em silêncio total para não atrair criaturas.'],
+  [19, 'movie', 'Como Eu Era Antes de Você', 2016, [18, 10749], 110, 'Uma cuidadora muda a vida de um homem que perdeu os movimentos.'],
+  [20, 'movie', 'Top Gun: Maverick', 2022, [28, 18], 131, 'Maverick volta para treinar uma nova turma de pilotos.'],
+  [21, 'tv', 'O Urso', 2022, [35, 18], 30, 'Um chef de alta gastronomia assume a lanchonete da família em Chicago.'],
+  [22, 'tv', 'Round 6', 2021, [10759, 9648, 18], 55, 'Endividados disputam jogos infantis mortais por um prêmio enorme.'],
+  [23, 'tv', 'Dark', 2017, [80, 18, 9648, 10765], 55, 'O sumiço de crianças revela segredos que atravessam gerações numa cidade alemã.'],
+  [24, 'tv', 'Ted Lasso', 2020, [35, 18], 32, 'Um técnico de futebol americano vai treinar um time inglês de futebol.'],
+  [25, 'tv', 'Bridgerton', 2020, [18], 60, 'Romances e fofocas na alta sociedade de Londres.'],
+  [26, 'tv', 'Wandinha', 2022, [35, 80, 10765], 50, 'Wandinha Addams investiga mistérios na escola Nunca Mais.'],
+].map(([id, type, title, year, g, rt, ov]) => ({
+  tmdb_id: id, media_type: type, title, original: '', year, poster_path: null, backdrop_path: null,
+  overview: ov, genre_ids: g, vote: 7.5, runtime: rt,
+}));
+const byId = (type, id) => C.find(c => c.media_type === type && c.tmdb_id === id);
+const ref = (id, type = 'movie') => { const c = byId(type, id); return { tmdb_id: c.tmdb_id, media_type: c.media_type, title: c.title, poster_path: null, year: c.year }; };
+
+function seed() {
+  const E = (user, id, rating, comment, tags, together, d, type) => ({ id: uid(), couple_id: 'c1', user_id: user, ...ref(id, type), rating, comment, tags, together, watched_on: today(d), created_at: new Date().toISOString() });
+  return {
+    couple: { id: 'c1', name: 'Túlio + Isadora', invite_code: 'T8TUTS', plan: 'free' },
+    members: [{ id: T, display_name: 'Túlio', color: '#0abab5' }, { id: I, display_name: 'Isadora', color: '#e0913f' }],
+    entries: [
+      E(T, 1, 9.5, 'Chorei no final e não tenho vergonha. O pai e o filho na praia acabaram comigo.', ['chorei', 'romance bom'], true, 3),
+      E(I, 1, 10, 'Meu filme favorito da vida. Assistiria toda semana.', ['obra-prima', 'chorei'], true, 3),
+      E(T, 2, 9, 'Muda de gênero três vezes e funciona todas.', ['plot twist', 'tenso'], true, 12),
+      E(I, 2, 8, 'Muito bom, mas fiquei nervosa o filme inteiro.', ['tenso'], true, 12),
+      E(T, 8, 9, 'Fernanda Torres absurda. Saí do cinema calado.', ['brasileiro', 'pesado'], true, 30),
+      E(I, 8, 9.5, 'Precisei de um café depois para me recuperar.', ['chorei', 'brasileiro'], true, 30),
+      E(T, 4, 8.5, 'Som e imagem de outro planeta. Literalmente.', ['visual absurdo'], false, 20),
+      E(T, 14, 10, 'Não sei, só sei que foi assim.', ['brasileiro', 'rever'], false, 60),
+      E(I, 6, 7, 'A trilha é linda, o final me deixou com raiva.', ['trilha sonora'], false, 45),
+      E(I, 3, 8.5, 'A Ansiedade sou eu.', ['fofo', 'neurônios compartidos'], false, 8),
+      E(T, 21, 8, 'Episódio 7 da primeira temporada é cinema.', ['tenso', 'comida'], false, 15, 'tv'),
+    ],
+    shared: [
+      { id: uid(), couple_id: 'c1', ...ref(1), rating: 10, comment: 'O nosso filme. Vamos rever todo ano.', tags: ['nosso filme', 'chorei'], watched_on: today(3) },
+      { id: uid(), couple_id: 'c1', ...ref(2), rating: 8.5, comment: 'Discutimos por uma hora depois. Neurônios compartidos no talo.', tags: ['neurônios compartidos', 'plot twist'], watched_on: today(12) },
+    ],
+    watch: [
+      [12, 'movie', T, 'Dizem que é lindo e triste.'], [5, 'movie', I, ''], [23, 'tv', T, 'Precisa de atenção total.'],
+      [16, 'movie', I, ''], [7, 'movie', T, ''], [24, 'tv', I, 'Para dias tristes.'], [11, 'movie', T, 'Na maior tela possível.'], [19, 'movie', I, ''],
+    ].map(([id, type, by, note], n) => { const c = byId(type, id); return { id: 'w' + id, couple_id: 'c1', ...ref(id, type), runtime: c.runtime, genre_ids: c.genre_ids, note, suggested_by: by, created_at: new Date(Date.now() - n * 864e5).toISOString() }; }),
+    interest: [['w12', T, 2], ['w12', I, 3], ['w5', T, 3], ['w5', I, 2], ['w23', T, 3], ['w23', I, 1], ['w16', I, 3], ['w16', T, 2], ['w7', T, 3], ['w24', I, 3], ['w24', T, 2], ['w11', T, 3], ['w11', I, 2], ['w19', I, 3]]
+      .map(([watch_id, user_id, level]) => ({ watch_id, couple_id: 'c1', user_id, level })),
+    session: null, votes: [], me: T,
+  };
+}
+
+let db;
+function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; } if (!db) db = seed(); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { } }
+function sync() {
+  save();
+  state.user = { id: db.me, email: 'previa@tutscine' };
+  Object.assign(state, { couple: db.couple, members: db.members, entries: [...db.entries].sort((a, b) => b.watched_on.localeCompare(a.watched_on)), shared: db.shared, watch: db.watch, interest: db.interest, session: db.session, votes: db.votes });
+  emit();
+}
+const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));
+const partner = () => db.me === T ? I : T;
+
+export function installDemo() {
+  load();
+  hooks.loadCouple = async () => { sync(); return db.couple; };
+  hooks.refresh = async () => sync();
+
+  auth.session = async () => ({ user: { id: db.me, email: 'previa@tutscine' } });
+  auth.signOut = async () => { localStorage.removeItem(KEY); location.reload(); };
+  auth.onChange = () => {};
+
+  couples.rename = async name => { db.couple.name = name; sync(); };
+  profile.update = async p => { Object.assign(db.members.find(m => m.id === db.me), p); sync(); };
+
+  entries.save = async (t, f) => {
+    await wait();
+    const i = db.entries.findIndex(e => e.user_id === db.me && e.media_type === t.media_type && e.tmdb_id === t.tmdb_id);
+    const row = { ...(db.entries[i] || { id: uid(), couple_id: 'c1', user_id: db.me, created_at: new Date().toISOString() }), tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, ...f };
+    if (i >= 0) db.entries[i] = row; else db.entries.push(row);
+    sync();
+  };
+  entries.remove = async id => { db.entries = db.entries.filter(e => e.id !== id); sync(); };
+
+  shared.save = async (t, f) => {
+    await wait();
+    const i = db.shared.findIndex(e => e.media_type === t.media_type && e.tmdb_id === t.tmdb_id);
+    const row = { ...(db.shared[i] || { id: uid(), couple_id: 'c1' }), tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, ...f };
+    if (i >= 0) db.shared[i] = row; else db.shared.push(row);
+    sync();
+  };
+
+  watch.add = async (t, level = 2) => {
+    let row = db.watch.find(w => w.media_type === t.media_type && w.tmdb_id === t.tmdb_id);
+    if (!row) { row = { id: uid(), couple_id: 'c1', tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, runtime: t.runtime, genre_ids: t.genre_ids || [], note: '', suggested_by: db.me, created_at: new Date().toISOString() }; db.watch.unshift(row); }
+    await watch.interest(row.id, level);
+    return row;
+  };
+  watch.interest = async (watch_id, level) => {
+    db.interest = db.interest.filter(x => !(x.watch_id === watch_id && x.user_id === db.me));
+    db.interest.push({ watch_id, couple_id: 'c1', user_id: db.me, level });
+    sync();
+  };
+  watch.remove = async id => { db.watch = db.watch.filter(w => w.id !== id); db.interest = db.interest.filter(x => x.watch_id !== id); sync(); };
+
+  // Na prévia, a outra pessoa "vota" sozinha alguns segundos depois, para dar para ver o match
+  decide.start = async (answers, candidates) => {
+    db.session = { id: uid(), couple_id: 'c1', created_by: db.me, answers, candidates, status: 'open', chosen: null, created_at: new Date().toISOString() };
+    db.votes = [];
+    const p = partner(), s = db.session.id;
+    candidates.forEach((c, n) => setTimeout(() => {
+      if (!db.session || db.session.id !== s) return;
+      db.votes.push({ session_id: s, couple_id: 'c1', user_id: p, item_key: `${c.media_type}:${c.tmdb_id}`, vote: n % 3 !== 1 });
+      sync();
+    }, 1500 + n * 900));
+    sync();
+    return db.session;
+  };
+  decide.vote = async (item_key, vote) => {
+    db.votes = db.votes.filter(v => !(v.user_id === db.me && v.item_key === item_key));
+    db.votes.push({ session_id: db.session.id, couple_id: 'c1', user_id: db.me, item_key, vote });
+    sync();
+  };
+  decide.finish = async (status, chosen) => { Object.assign(db.session, { status, chosen }); sync(); };
+
+  movies.search = async q => { await wait(200); const s = q.toLowerCase(); return C.filter(c => c.title.toLowerCase().includes(s)); };
+  movies.details = async (type, id) => ({ ...byId(type, id), genres: [], seasons: type === 'tv' ? 3 : null, providers: ['Netflix', 'Prime Video', 'Max', 'Disney+'].filter((_, n) => (id + n) % 3 === 0) });
+  movies.discover = async (type, p) => {
+    await wait(300);
+    const g = (p.with_genres || '').split('|').filter(Boolean).map(Number);
+    const no = (p.without_genres || '').split(',').filter(Boolean).map(Number);
+    return C.filter(c => c.media_type === type && (!g.length || c.genre_ids.some(x => g.includes(x))) && !c.genre_ids.some(x => no.includes(x))
+      && (!p['with_runtime.lte'] || !g.length || c.runtime <= +p['with_runtime.lte']));
+  };
+  movies.trending = async () => C.slice(0, 12);
+
+  // Só na prévia: trocar de pessoa para ver o app pelos olhos dela
+  return {
+    switchTo: () => { db.me = partner(); sync(); },
+    reset: () => { localStorage.removeItem(KEY); location.reload(); },
+  };
+}

@@ -1,0 +1,177 @@
+// Acesso a dados: Supabase (login, banco, tempo real) e TMDB (filmes e séries).
+import { SUPABASE_URL, SUPABASE_ANON_KEY, TMDB_TOKEN, TMDB_LANG, TMDB_REGION } from './config.js';
+
+export const configured = !SUPABASE_URL.startsWith('COLE') && !SUPABASE_ANON_KEY.startsWith('COLE');
+// Sem chaves configuradas, o app roda em modo prévia, com dados de exemplo guardados só neste aparelho.
+export const demo = !configured;
+export const tmdbConfigured = !TMDB_TOKEN.startsWith('COLE');
+
+export const sb = configured
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
+  : null;
+
+const must = ({ data, error }) => { if (error) throw error; return data; };
+
+/* ---------------- Login ---------------- */
+export const auth = {
+  session: async () => (await sb.auth.getSession()).data.session,
+  signUp: (name, email, password) => sb.auth.signUp({ email, password, options: { data: { display_name: name } } }).then(must),
+  signIn: (email, password) => sb.auth.signInWithPassword({ email, password }).then(must),
+  signOut: () => sb.auth.signOut(),
+  onChange: fn => sb.auth.onAuthStateChange((_e, s) => fn(s)),
+};
+
+/* ---------------- Estado do casal ---------------- */
+export const state = {
+  user: null,          // { id, email }
+  couple: null,        // linha de couples
+  members: [],         // perfis [{ id, display_name, color }]
+  entries: [],
+  shared: [],
+  watch: [],
+  interest: [],
+  session: null,       // rodada atual do "Vamos assistir o quê?"
+  votes: [],
+};
+
+const listeners = new Set();
+export const subscribe = fn => (listeners.add(fn), () => listeners.delete(fn));
+export const emit = () => listeners.forEach(fn => fn(state));
+export const hooks = { loadCouple: null, refresh: null };
+
+export async function loadCouple() {
+  if (hooks.loadCouple) return hooks.loadCouple();
+  const mem = must(await sb.from('couple_members').select('couple_id, joined_at').eq('user_id', state.user.id).order('joined_at'));
+  if (!mem.length) { state.couple = null; return null; }
+  state.couple = must(await sb.from('couples').select('*').eq('id', mem[0].couple_id).single());
+  await refresh();
+  listen();
+  return state.couple;
+}
+
+export async function refresh() {
+  if (hooks.refresh) return hooks.refresh();
+  const c = state.couple.id;
+  const [members, entries, shared, watch, interest, sessions] = await Promise.all([
+    sb.from('couple_members').select('user_id, joined_at, profiles:user_id(id, display_name, color)').eq('couple_id', c).order('joined_at'),
+    sb.from('entries').select('*').eq('couple_id', c).order('watched_on', { ascending: false }).order('created_at', { ascending: false }),
+    sb.from('shared_reviews').select('*').eq('couple_id', c),
+    sb.from('watchlist').select('*').eq('couple_id', c).order('created_at', { ascending: false }),
+    sb.from('watch_interest').select('*').eq('couple_id', c),
+    sb.from('decide_sessions').select('*').eq('couple_id', c).order('created_at', { ascending: false }).limit(1),
+  ]).then(rs => rs.map(must));
+  state.members = members.map(m => m.profiles || { id: m.user_id, display_name: '', color: '#0abab5' });
+  Object.assign(state, { entries, shared, watch, interest });
+  state.session = sessions[0] || null;
+  state.votes = state.session
+    ? must(await sb.from('decide_votes').select('*').eq('session_id', state.session.id))
+    : [];
+  emit();
+}
+
+let channel, timer;
+function listen() {
+  if (channel) sb.removeChannel(channel);
+  const c = state.couple.id;
+  const again = () => { clearTimeout(timer); timer = setTimeout(() => refresh().catch(console.error), 250); };
+  channel = sb.channel('casal-' + c);
+  for (const table of ['entries', 'shared_reviews', 'watchlist', 'watch_interest', 'decide_sessions', 'decide_votes']) {
+    channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter: `couple_id=eq.${c}` }, again);
+    channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter: `couple_id=eq.${c}` }, again);
+    channel.on('postgres_changes', { event: 'DELETE', schema: 'public', table }, again);
+  }
+  channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, again);
+  channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'couple_members' }, again);
+  channel.subscribe();
+  // Ao voltar para o app (celular), atualiza tudo
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+}
+
+export const couples = {
+  create: name => sb.rpc('create_couple', { couple_name: name }).then(must),
+  join: code => sb.rpc('join_couple', { code }).then(must),
+  rename: name => sb.from('couples').update({ name }).eq('id', state.couple.id).then(must),
+};
+
+export const profile = {
+  update: patch => sb.from('profiles').update(patch).eq('id', state.user.id).then(must).then(refresh),
+};
+
+const base = () => ({ couple_id: state.couple.id });
+const pick = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: t.poster_path, year: t.year });
+
+export const entries = {
+  save: (t, f) => sb.from('entries').upsert(
+    { ...base(), user_id: state.user.id, ...pick(t), ...f, updated_at: new Date().toISOString() },
+    { onConflict: 'user_id,couple_id,media_type,tmdb_id' }).then(must).then(refresh),
+  remove: id => sb.from('entries').delete().eq('id', id).then(must).then(refresh),
+};
+
+export const shared = {
+  save: (t, f) => sb.from('shared_reviews').upsert(
+    { ...base(), ...pick(t), ...f, updated_by: state.user.id, updated_at: new Date().toISOString() },
+    { onConflict: 'couple_id,media_type,tmdb_id' }).then(must).then(refresh),
+};
+
+export const watch = {
+  add: async (t, level = 2) => {
+    const row = must(await sb.from('watchlist').upsert(
+      { ...base(), ...pick(t), runtime: t.runtime || null, genre_ids: t.genre_ids || [], suggested_by: state.user.id },
+      { onConflict: 'couple_id,media_type,tmdb_id', ignoreDuplicates: false }).select().single());
+    await watch.interest(row.id, level);
+    return row;
+  },
+  interest: (watch_id, level) => sb.from('watch_interest').upsert(
+    { watch_id, ...base(), user_id: state.user.id, level }, { onConflict: 'watch_id,user_id' }).then(must).then(refresh),
+  remove: id => sb.from('watchlist').delete().eq('id', id).then(must).then(refresh),
+};
+
+export const decide = {
+  start: (answers, candidates) => sb.from('decide_sessions').insert({ ...base(), answers, candidates, created_by: state.user.id }).select().single().then(must).then(async s => { await refresh(); return s; }),
+  vote: (item_key, vote) => sb.from('decide_votes').upsert(
+    { session_id: state.session.id, ...base(), user_id: state.user.id, item_key, vote },
+    { onConflict: 'session_id,user_id,item_key' }).then(must).then(refresh),
+  finish: (status, chosen) => sb.from('decide_sessions').update({ status, chosen }).eq('id', state.session.id).then(must).then(refresh),
+};
+
+/* ---------------- TMDB ---------------- */
+const TMDB = 'https://api.themoviedb.org/3';
+export const img = (path, size = 'w342') => path && !demo ? `https://image.tmdb.org/t/p/${size}${path}` : '';
+
+async function tmdb(path, params = {}) {
+  const q = new URLSearchParams({ language: TMDB_LANG, ...params });
+  const r = await fetch(`${TMDB}${path}?${q}`, { headers: { Authorization: `Bearer ${TMDB_TOKEN}`, accept: 'application/json' } });
+  if (!r.ok) throw new Error('TMDB ' + r.status);
+  return r.json();
+}
+
+const norm = (x, type = x.media_type) => ({
+  tmdb_id: x.id,
+  media_type: type,
+  title: x.title || x.name || '',
+  original: x.original_title || x.original_name || '',
+  year: parseInt((x.release_date || x.first_air_date || '').slice(0, 4)) || null,
+  poster_path: x.poster_path || null,
+  backdrop_path: x.backdrop_path || null,
+  overview: x.overview || '',
+  genre_ids: x.genre_ids || (x.genres || []).map(g => g.id),
+  vote: x.vote_average || 0,
+  runtime: x.runtime || (x.episode_run_time || [])[0] || null,
+});
+
+export const movies = {
+  search: async q => (await tmdb('/search/multi', { query: q, include_adult: 'false', region: TMDB_REGION }))
+    .results.filter(x => x.media_type === 'movie' || x.media_type === 'tv').map(x => norm(x)),
+  details: async (type, id) => {
+    const d = await tmdb(`/${type}/${id}`, { append_to_response: 'watch/providers' });
+    const t = norm(d, type);
+    t.genres = (d.genres || []).map(g => g.name);
+    t.seasons = d.number_of_seasons || null;
+    const br = d['watch/providers']?.results?.[TMDB_REGION];
+    t.providers = (br?.flatrate || []).map(p => p.provider_name);
+    return t;
+  },
+  discover: async (type, params) => (await tmdb(`/discover/${type}`, { region: TMDB_REGION, include_adult: 'false', ...params }))
+    .results.map(x => norm(x, type)),
+  trending: async () => (await tmdb('/trending/all/week')).results.filter(x => x.media_type !== 'person').map(x => norm(x)),
+};
