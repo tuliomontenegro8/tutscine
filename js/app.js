@@ -14,6 +14,7 @@ const demoCtl = demo ? installDemo() : null;
 /* ---------------- Pequenas peças ---------------- */
 const me = () => state.members.find(m => m.id === state.user?.id) || { id: state.user?.id, display_name: 'Você', color: '#0abab5' };
 const partner = () => state.members.find(m => m.id !== state.user?.id);
+const solo = () => state.members.length < 2;
 const person = id => state.members.find(m => m.id === id) || state.friends.find(f => f.id === id);
 const myEntry = it => state.entries.find(e => e.user_id === state.user.id && key(e) === key(it));
 // Nota às cegas: a nota do par num título visto juntos fica escondida até eu dar a minha
@@ -139,7 +140,7 @@ async function titleSheet(t) {
   const others = () => state.entries.filter(e => key(e) === k);
   const mount = s => {
     $('#b-log', s).onclick = () => logSheet(d, mine(), others().some(e => e.together && e.user_id !== state.user.id) ? 'together' : undefined);
-    const want = $('#b-want', s); if (want) want.onclick = async () => { want.disabled = true; try { await watch.add(d, 2); toast('Foi para a lista de vocês'); closeSheet(); } catch (e) { fail(e); want.disabled = false; } };
+    const want = $('#b-want', s); if (want) want.onclick = async () => { want.disabled = true; try { await watch.add(d, 2); toast(solo() ? 'Foi para a sua lista' : 'Foi para a lista de vocês'); closeSheet(); } catch (e) { fail(e); want.disabled = false; } };
     const list = $('#b-list', s); if (list) list.onclick = () => watchSheet(state.watch.find(x => key(x) === k));
   };
   openSheet(render(d), mount);
@@ -290,7 +291,7 @@ function watchSheet(w) {
   if (!w) return;
   const lv = id => state.interest.find(i => i.watch_id === w.id && i.user_id === id)?.level;
   const p = partner();
-  openSheet(`${head('Queremos ver')}
+  openSheet(`${head(solo() ? 'Quero ver' : 'Queremos ver')}
     <div class="detail">${poster(w, 'w342')}<div class="meta"><h2>${esc(w.title)}</h2>
       <p class="muted">${kind(w)}${w.year ? ' · ' + w.year : ''}${w.runtime ? ' · ' + w.runtime + ' min' : ''}</p>
       <p class="small muted">Sugerido por ${esc(first(person(w.suggested_by)))}</p>
@@ -301,10 +302,10 @@ function watchSheet(w) {
     <div class="seg" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px" id="lv">
       ${LEVELS.map((l, i) => `<button type="button" aria-pressed="${lv(state.user.id) === i + 1}" data-l="${i + 1}">${l}</button>`).join('')}
     </div>
-    <div class="btns"><button class="btn" id="seen">Assistimos!</button><button class="btn ghost" id="info">Detalhes</button></div>
+    <div class="btns"><button class="btn" id="seen">${solo() ? 'Já vi!' : 'Assistimos!'}</button><button class="btn ghost" id="info">Detalhes</button></div>
     <button class="btn danger block" id="rm" style="margin-top:6px">Tirar da lista</button>`, s => {
     $('#lv', s).onclick = async e => { const b = e.target.closest('[data-l]'); if (!b) return; $$('#lv button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); await watch.interest(w.id, +b.dataset.l).catch(fail); };
-    $('#seen', s).onclick = () => logSheet(w, state.entries.find(e => e.user_id === state.user.id && key(e) === key(w)), 'together');
+    $('#seen', s).onclick = () => logSheet(w, state.entries.find(e => e.user_id === state.user.id && key(e) === key(w)), solo() ? undefined : 'together');
     $('#info', s).onclick = () => titleSheet(w);
     $('#rm', s).onclick = async e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toque de novo para tirar'; return; } await watch.remove(w.id).catch(fail); toast('Saiu da lista'); closeSheet(); };
   });
@@ -349,7 +350,7 @@ function meSheet() {
     ${demo ? `<div style="margin-top:20px;display:grid;gap:10px"><p class="muted small">Prévia com dados de exemplo, salvos só neste aparelho.</p>
       <button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button><button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
-    ${state.members.length ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
+    ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
     $('#leave', s)?.addEventListener('click', leaveSheet);
     let color = m.color;
     $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
@@ -404,13 +405,13 @@ function leaveSheet() {
     <p>Se você desconectar${p ? ' de ' + esc(first(p)) : ''}:</p>
     <ul class="leave-list"><li><b>Seu diário vai com você:</b> notas, comentários e tags continuam na sua conta.</li>
       <li><b>O que é do casal fica:</b> a lista, a opinião do casal e as rodadas ficam com ${p ? esc(first(p)) : 'a outra pessoa'}.</li>
-      <li>Vocês deixam de ver o diário um do outro. Dá para voltar com um código novo.</li></ul>
+      <li>Você continua usando o Tutscine sozinho, e vocês deixam de ver o diário um do outro. Dá para reconectar com um código novo.</li></ul>
     <button class="btn ghost block" id="lv-copy">Copiar meus dados (backup)</button>
     <button class="btn danger block" id="lv-go" style="margin-top:8px">Desconectar</button>`, s => {
     $('#lv-copy', s).onclick = async () => { const data = await entries.mine(); try { await navigator.clipboard.writeText(JSON.stringify({ app: 'Tutscine', exportado_em: new Date().toISOString(), diario: data }, null, 2)); toast(`Copiado: ${data.length} registros`); } catch { toast('Não consegui copiar.'); } };
     $('#lv-go', s).onclick = async e => {
       const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toque de novo para desconectar'; return; }
-      try { await couples.leave(); closeSheet(); state.couple = null; if (demo) coupleSetup(); else await enter(); toast('Desconectado. Seu diário continua com você.'); } catch (err) { fail(err); }
+      try { await couples.leave(); closeSheet(); await enter(); go('#/'); toast('Desconectado. Seu diário continua com você.'); } catch (err) { fail(err); }
     };
   });
 }
@@ -429,7 +430,7 @@ function personView(id) {
       ${reelArt()}
       <h1>${mine ? 'Meu diário' : 'Diário d' + (p.display_name.trim().endsWith('a') ? 'a ' : 'o ') + esc(first(p))}</h1>
       <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém.' : `O que ${esc(first(p))} viu e achou.`}</p>
-      <div class="stats"><div><b>${list.length}</b><small>vistos</small></div><div><b>${fmt(avg(rated))}</b><small>nota média</small></div><div><b>${list.filter(e => e.together).length}</b><small>vistos juntos</small></div>${tags[0] ? `<div><b style="font-size:20px;line-height:1.5">${esc(tags[0])}</b><small>tag mais usada</small></div>` : ''}</div>
+      <div class="stats"><div><b>${list.length}</b><small>vistos</small></div><div><b>${fmt(avg(rated))}</b><small>nota média</small></div>${state.members.length > 1 ? `<div><b>${list.filter(e => e.together).length}</b><small>vistos juntos</small></div>` : ''}${tags[0] ? `<div><b style="font-size:20px;line-height:1.5">${esc(tags[0])}</b><small>tag mais usada</small></div>` : ''}</div>
     </section>
     ${list.length ? `<div class="chips" data-filter="${esc(p.id)}">${[['todos', 'Todos'], ['movie', 'Filmes'], ['tv', 'Séries'], ...tags.slice(0, 8).map(t => [t, '#' + t])].map(([v, l]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${f === v}">${esc(l)}</button>`).join('')}</div>
     <div class="list">${shown.map((e, i) => `<button class="card" style="--i:${i}" data-entry="${esc(e.id)}">${poster(e, 'w185')}<div class="body">
@@ -469,6 +470,31 @@ function friendsView() {
       <p class="muted">Troquem os códigos de amigo. Quando os dois adicionarem, um vê o diário do outro.</p>
       <div class="mycode"><span>Seu código</span><b>${esc(code || '–')}</b><button class="btn ghost" data-act="copy-code">Copiar</button></div>
       <form id="f-friend" class="pr-row"><label>Código do amigo<input type="text" id="fr-code" placeholder="Ex.: MARI42" autocapitalize="characters" autocomplete="off"></label><button class="btn dark">Adicionar</button></form>
+    </div>`;
+}
+
+const PERKS = [
+  ['Uma aba só de vocês', 'Com nome, frase, cor e arte que vocês escolherem.'],
+  ['Sessão Compartida', 'A nota de cada um lado a lado e a opinião do casal.'],
+  ['Nota às cegas', 'Ninguém vê a nota do outro antes de dar a sua. Depois, revelam juntos.'],
+  ['O que ver? com match', 'Cada um vota no próprio celular. Os dois disseram sim, tá decidido.'],
+  ['Lista a dois', 'O que vocês querem ver, com quanto cada um quer.'],
+];
+function pairView() {
+  const code = state.couple.invite_code;
+  return `<section class="hero couple-hero" style="--cc:#0abab5">
+      <div class="couple-art">${coupleArt('calangos')}</div>
+      <p class="eyebrow">O melhor do Tutscine</p>
+      <h1>Melhor a dois</h1>
+      <p>Conecte seu par e ganhem uma aba só de vocês. Seu diário continua sendo seu.</p>
+    </section>
+    <div class="perks">${PERKS.map(([t, d], i) => `<div class="perk" style="--i:${i}">${ICON.par}<div><b>${esc(t)}</b><p class="muted small">${esc(d)}</p></div></div>`).join('')}</div>
+    <div class="add-friend">
+      <h2>Convidar meu par</h2>
+      <p class="muted">Mande este código. A outra pessoa cria a conta dela no Tutscine e entra com ele aqui, nesta mesma aba.</p>
+      <div class="mycode"><span>Seu código</span><b>${esc(code)}</b><button class="btn ghost" data-act="copy-pair">Copiar</button></div>
+      <form id="f-pair-join" class="pr-row"><label>Recebi um código<input type="text" id="pair-code" placeholder="Ex.: T8TUTS" autocapitalize="characters" autocomplete="off"></label><button class="btn dark">Conectar</button></form>
+      ${demo ? `<form id="f-pair-sim" class="pr-row"><label>Na prévia: nome do par<input type="text" id="sim-name" value="Isadora" maxlength="30"></label><button class="btn">Simular entrada</button></form>` : ''}
     </div>`;
 }
 
@@ -514,9 +540,9 @@ function listView() {
   if (sort === 'quer') items.sort((a, b) => heat(b) - heat(a));
   return `<section class="hero">
       ${reelArt()}
-      <h1>Queremos ver</h1>
+      <h1>${solo() ? 'Quero ver' : 'Queremos ver'}</h1>
       <p>Para nunca mais esquecer aquele filme que alguém indicou.</p>
-      <div class="stats"><div><b>${state.watch.length}</b><small>na lista</small></div><div><b>${state.watch.filter(w => heat(w) >= 5).length}</b><small>os dois querem muito</small></div></div>
+      <div class="stats"><div><b>${state.watch.length}</b><small>na lista</small></div><div><b>${state.watch.filter(w => heat(w) >= (solo() ? 3 : 5)).length}</b><small>${solo() ? 'quero muito' : 'os dois querem muito'}</small></div></div>
     </section>
     ${state.watch.length ? `<div class="chips" data-filter="list">${[['quer', 'Mais desejados'], ['novos', 'Recentes'], ['movie', 'Filmes'], ['tv', 'Séries']].map(([v, l]) => `<button class="chip" data-v="${v}" aria-pressed="${sort === v}">${l}</button>`).join('')}</div>
     <div class="grid">${items.map((w, i) => `<button class="tile" style="--i:${i}" data-watch="${esc(w.id)}"><div style="position:relative">${poster(w, 'w342')}${Date.now() - new Date(w.created_at) < 2 * 864e5 ? '<span class="badge-new">novo</span>' : ''}</div>
@@ -547,15 +573,15 @@ function decideView() {
       <button class="btn ghost" data-act="quit">Cancelar</button></div>`;
   }
   if (!s || s.status === 'closed') return `<section class="hero tiffany">${reelArt()}<h1>Vamos assistir o quê?</h1>
-      <p>Escolham o modo, respondam as perguntas e recebam até 8 opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.</p></section>
+      <p>${solo() ? 'Escolha o modo, responda as perguntas e receba até 8 opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.' : 'Escolham o modo, respondam as perguntas e recebam até 8 opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.'}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
-      ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Dá para jogar sozinho, mas o match precisa dos dois no casal.</p>' : ''}`;
+      ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}`;
 
   const m = matches(s, state.votes, ms);
   const chosen = s.status === 'matched' ? s.chosen : null;
   if (chosen || m.length) {
     const c = chosen || m[0];
-    return `<div class="match">${poster(c, 'w500')}<h1>${chosen ? 'Escolhido!' : 'Deu match!'}</h1>
+    return `<div class="match">${poster(c, 'w500')}<h1>${chosen || ms.length < 2 ? 'Escolhido!' : 'Deu match!'}</h1>
       <h2>${esc(c.title)}</h2><p class="muted">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}</p>
       ${m.length > 1 && !chosen ? `<p class="small muted">Vocês também combinaram em: ${m.slice(1).map(x => esc(x.title)).join(', ')}</p>` : ''}
       <div class="btns" style="width:100%;max-width:420px">${chosen ? '' : '<button class="btn" data-act="pick">Bora assistir</button>'}<button class="btn ghost" data-act="details">Detalhes</button></div>
@@ -617,6 +643,7 @@ function route() {
   return { name: 'person', id: state.user.id };
 }
 const ICON = {
+  par: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg>',
   amigos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.8" fill="currentColor"/><path d="M16.5 14.2c2.8.2 4.6 2 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   juntos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   lista: '<svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -628,7 +655,8 @@ function renderTabs(r) {
   const cur = r.name === 'person' ? (r.id === state.user.id ? 'me' : 'amigos') : r.name;
   $('#tabs').innerHTML = `<a href="#/u/${esc(m0.id)}" aria-current="${cur === 'me' ? 'page' : 'false'}"><i class="dot" style="background:${esc(m0.color)}">${esc(initial(m0))}</i><span>${esc(first(m0))}</span></a>`
     + `<a href="#/amigos" aria-current="${cur === 'amigos' ? 'page' : 'false'}">${ICON.amigos}<span>Amigos</span></a>`
-    + `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>${people.length > 1 ? esc(people.map(initial).join(' + ')) : 'Compartida'}</span></a>`
+    + (people.length > 1 ? `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>${esc(people.map(initial).join(' + '))}</span></a>`
+      : `<a href="#/juntos" class="invite-tab" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.par}<span>Par</span></a>`)
     + `<a href="#/lista" aria-current="${cur === 'lista' ? 'page' : 'false'}">${ICON.lista}<span>Lista</span></a>`
     + `<a href="#/decidir" aria-current="${cur === 'decidir' ? 'page' : 'false'}">${ICON.decidir}<span>O que ver?</span></a>`;
   const m = me(); const b = $('#btn-me'); b.textContent = initial(m); b.style.background = m.color;
@@ -642,7 +670,7 @@ function render() {
   renderTabs(r);
   renderBell();
   const sig = JSON.stringify(r);
-  const html = r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
+  const html = r.name === 'juntos' && state.members.length < 2 ? pairView() : r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
   view.innerHTML = html;
   if (sig !== lastRoute) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); scrollTo(0, 0); lastRoute = sig; }
   if (r.name === 'decidir') {
@@ -679,6 +707,7 @@ view.addEventListener('click', async e => {
   const acc = t.closest('[data-accept]'); if (acc) { await friends.accept(acc.dataset.accept).catch(fail); return toast('Agora vocês são amigos'); }
   const dec = t.closest('[data-decline]'); if (dec) { await friends.remove(dec.dataset.decline).catch(fail); return; }
   const act = t.closest('[data-act]')?.dataset.act;
+  if (act === 'copy-pair') { const c = state.couple.invite_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
   if (act === 'copy-code') { const c = demo ? demoCtl.myCode() : me().friend_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
   if (act === 'search') return searchSheet();
   if (act === 'again') { if (state.session) await decide.finish('closed', state.session.chosen).catch(fail); quiz = null; lastRoute = ''; return render(); }
@@ -687,7 +716,17 @@ view.addEventListener('click', async e => {
   if (act === 'pick') { const m = matches(state.session, state.votes, state.members)[0]; await decide.finish('matched', m).catch(fail); toast('Pipoca na mão!'); }
   if (act === 'details') { const s = state.session; const c = s.chosen || matches(s, state.votes, state.members)[0]; return titleSheet(c); }
 });
+async function paired() { await loadCouple(); go('#/juntos'); render(); confetti(); setTimeout(() => toast(`Conectados! A aba ${state.couple.name} é de vocês.`), 400); }
 view.addEventListener('submit', async e => {
+  if (e.target.id === 'f-pair-sim') { e.preventDefault(); demoCtl.partnerJoins($('#sim-name').value.trim()); return paired(); }
+  if (e.target.id === 'f-pair-join') {
+    e.preventDefault();
+    const code = $('#pair-code').value.trim(); if (!code) return;
+    if (demo) { demoCtl.joinCouple(); return paired(); }
+    try { await couples.join(code); await paired(); }
+    catch (err) { toast(/invalid_code/.test(err.message) ? 'Código não encontrado.' : /couple_full/.test(err.message) ? 'Esse casal já tem duas pessoas.' : /already_in_couple/.test(err.message) ? 'Você já está conectado a alguém.' : 'Não deu certo. Tenta de novo?'); }
+    return;
+  }
   if (e.target.id !== 'f-friend') return;
   e.preventDefault();
   const code = $('#fr-code').value.trim(); if (!code) return;
@@ -705,88 +744,79 @@ function setupWarning() {
   showApp(false);
   view.innerHTML = `<div class="welcome"><div class="setup-warning"><h2>Falta configurar</h2><p class="muted">Preencha o arquivo <b>js/config.js</b> com as chaves do Supabase e do TMDB.</p></div></div>`;
 }
-const stepsBar = n => `<div class="progress onb">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
 function welcome(mode = demo ? 'up' : 'in', msg = '') {
   showApp(false);
   view.innerHTML = `<div class="welcome">
-    <div class="art">${reelArt('')}<h1 style="margin-top:18px">Tutscine</h1><p style="opacity:.8;margin-top:8px">O diário de filmes e séries de vocês dois.</p></div>
-    ${stepsBar(1)}
+    <div class="art brand"><img src="icons/logo.svg" alt="" width="132" height="132"><div><h1>Tutscine</h1><p style="opacity:.8;margin-top:8px">Seu diário de filmes e séries. Dê notas, guarde o que quer ver e decida o que assistir. Melhor ainda a dois.</p></div></div>
     <div class="seg"><button type="button" data-m="in" aria-pressed="${mode === 'in'}">Entrar</button><button type="button" data-m="up" aria-pressed="${mode === 'up'}">Criar conta</button></div>
     <form class="form" id="f-auth">
       ${mode === 'up' ? '<label class="f">Seu nome<input type="text" id="a-name" autocomplete="given-name" placeholder="Ex.: Túlio" required maxlength="30"></label>' : ''}
       <label class="f">E-mail<input type="email" id="a-email" autocomplete="email" required></label>
       <label class="f">Senha<input type="password" id="a-pass" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" minlength="6" required></label>
-      ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+      ${mode === 'in' ? '<button type="button" class="link" id="a-forgot">Esqueci minha senha</button>' : ''}
+      ${mode === 'up' ? `<div class="pr-row">
+        <label>Gênero<select id="a-gender"><option value="">Escolha</option><option value="mulher">Mulher</option><option value="homem">Homem</option><option value="nao-binario">Não-binário</option><option value="outro">Outro</option><option value="prefiro-nao-dizer">Prefiro não dizer</option></select></label>
+        <label>Nascimento<input type="date" id="a-birth" max="${localToday()}"></label></div>
+        <label class="check"><input type="checkbox" id="a-optin"><span>Quero receber novidades do Tutscine por e-mail.</span></label>
+        <p class="muted small">Gênero e data de nascimento são opcionais e ficam visíveis só para você. Usamos apenas para entender, de forma agregada, quem usa o app. Você pode apagar a qualquer momento.</p>` : ''}
+      ${msg ? `<p class="${/enviamos|alterada/i.test(msg) ? 'ok' : 'err'}">${esc(msg)}</p>` : ''}
       <button class="btn block" id="a-go">${mode === 'up' ? 'Criar minha conta' : 'Entrar'}</button>
       ${demo ? '<p class="muted small">Prévia: nada é enviado para lugar nenhum, pode inventar o e-mail e a senha.</p>' : ''}
     </form></div>`;
   $('.seg', view).onclick = e => { const b = e.target.closest('[data-m]'); if (b) welcome(b.dataset.m); };
+  const fg = $('#a-forgot', view); if (fg) fg.onclick = () => forgotScreen($('#a-email').value.trim());
   $('#f-auth', view).onsubmit = async e => {
     e.preventDefault(); $('#a-go').disabled = true;
-    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim()); return coupleSetup(); }
+    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim()); await start(await auth.session()); return setTimeout(() => toast('Bem-vindo! Busque um filme que você viu e dê sua nota.'), 500); }
     const email = $('#a-email').value.trim(), pass = $('#a-pass').value;
     try {
-      const r = mode === 'up' ? await auth.signUp($('#a-name').value.trim(), email, pass) : await auth.signIn(email, pass);
+      const extra = mode === 'up' ? { gender: $('#a-gender').value || null, birth_date: $('#a-birth').value || null, marketing_opt_in: $('#a-optin').checked } : {};
+      const r = mode === 'up' ? await auth.signUp($('#a-name').value.trim(), email, pass, extra) : await auth.signIn(email, pass);
       if (!r.session) return welcome('in', 'Conta criada. Confirme pelo link que chegou no seu e-mail e depois entre.');
       start(r.session);
     } catch (err) { welcome(mode, /Invalid login/i.test(err.message) ? 'E-mail ou senha errados.' : err.message); }
   };
 }
-function coupleSetup(msg = '') {
-  showApp(false);
-  const myName = demo ? demoCtl.myName() : first(me());
-  view.innerHTML = `<div class="welcome">
-    <div class="art">${reelArt('')}<h1 style="margin-top:18px">Oi, ${esc(myName || 'você')}! Agora, a dupla.</h1><p style="opacity:.8;margin-top:8px">Um de vocês cria o casal e recebe um código. A outra pessoa cria a conta dela e entra com esse código.</p></div>
-    ${stepsBar(2)}
-    <form class="form" id="f-new"><label class="f">Nome da aba de vocês<input type="text" id="c-new" placeholder="${esc((myName || 'Túlio') + ' + Isadora')}" maxlength="40"></label><button class="btn block">Criar nosso casal</button></form>
-    <form class="form" id="f-join"><label class="f">Recebi um código<input type="text" id="c-code" placeholder="Ex.: T8TUTS" autocapitalize="characters" autocomplete="off"></label><button class="btn dark block">Entrar no casal</button></form>
-    ${msg ? `<p class="err">${esc(msg)}</p>` : ''}</div>`;
-  $('#f-new').onsubmit = async e => {
-    e.preventDefault();
-    const name = $('#c-new').value.trim();
-    if (demo) return invite(demoCtl.createCouple(name));
-    try { const c = await couples.create(name); invite(c.invite_code); } catch (err) { coupleSetup(err.message); }
-  };
-  $('#f-join').onsubmit = async e => {
-    e.preventDefault();
-    if (demo) { demoCtl.joinCouple(); return connected(); }
-    try { await couples.join($('#c-code').value); connected(); }
-    catch (err) { coupleSetup(/invalid_code/.test(err.message) ? 'Código não encontrado.' : /couple_full/.test(err.message) ? 'Esse casal já tem duas pessoas.' : err.message); }
-  };
-}
-function invite(code) {
+function forgotScreen(email = '', msg = '') {
   showApp(false);
   view.innerHTML = `<div class="welcome">
-    ${stepsBar(3)}
-    <h1>Chame a outra pessoa</h1>
-    <p class="muted">Mande este código. Ela abre o Tutscine, cria a conta dela e escolhe “Recebi um código”. Na hora que ela entrar, a aba de vocês aparece para os dois.</p>
-    <div class="code">${esc(code)}</div>
-    <button class="btn ghost block" id="copy">Copiar código</button>
-    ${demo ? `<form class="form" id="f-sim" style="margin-top:6px"><p class="muted small">Na prévia, dá para simular a outra pessoa entrando.</p>
-      <label class="f">Nome dela<input type="text" id="sim-name" value="Isadora" maxlength="30"></label>
-      <button class="btn block">Simular: ela entrou com o código</button></form>`
-    : '<button class="btn block" id="go-in">Entrar no app</button>'}
-  </div>`;
-  $('#copy').onclick = () => navigator.clipboard?.writeText(code).then(() => toast('Código copiado'), () => toast('Copie à mão: ' + code));
-  if (demo) $('#f-sim').onsubmit = e => { e.preventDefault(); demoCtl.partnerJoins($('#sim-name').value.trim()); connected(); };
-  else $('#go-in').onclick = () => enter();
+    <div class="art brand"><img src="icons/logo.svg" alt="" width="96" height="96"><div><h1>Esqueci minha senha</h1><p style="opacity:.8;margin-top:8px">Mandamos um link para você criar uma senha nova.</p></div></div>
+    <form class="form" id="f-forgot"><label class="f">E-mail da sua conta<input type="email" id="fg-email" autocomplete="email" required value="${esc(email)}"></label>
+      ${msg ? `<p class="${/enviamos/i.test(msg) ? 'ok' : 'err'}">${esc(msg)}</p>` : ''}
+      <button class="btn block" id="fg-go">Enviar link</button>
+      <button type="button" class="link" id="fg-back">Voltar para o login</button></form></div>`;
+  $('#fg-back').onclick = () => welcome('in');
+  $('#f-forgot').onsubmit = async e => {
+    e.preventDefault(); $('#fg-go').disabled = true;
+    const em = $('#fg-email').value.trim();
+    if (demo) return forgotScreen(em, 'Pronto! Enviamos o link para o seu e-mail. (Na prévia, nada é enviado de verdade.)');
+    try { await auth.forgot(em); forgotScreen(em, 'Pronto! Enviamos o link para o seu e-mail. Abra pelo celular e crie a senha nova. Confira o spam.'); }
+    catch (err) { forgotScreen(em, /rate|limit/i.test(err.message) ? 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.' : err.message); }
+  };
 }
-async function connected() {
-  const s = await auth.session();
-  await start(s);
-  go('#/juntos');
-  confetti();
-  setTimeout(() => toast(`Conectados! A aba ${state.couple.name} é de vocês.`), 400);
+function newPasswordScreen(msg = '') {
+  showApp(false);
+  view.innerHTML = `<div class="welcome">
+    <div class="art brand"><img src="icons/logo.svg" alt="" width="96" height="96"><div><h1>Senha nova</h1><p style="opacity:.8;margin-top:8px">Escolha a senha que você vai usar daqui pra frente.</p></div></div>
+    <form class="form" id="f-np"><label class="f">Senha nova<input type="password" id="np-pass" autocomplete="new-password" minlength="6" required></label>
+      ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+      <button class="btn block" id="np-go">Salvar senha</button></form></div>`;
+  $('#f-np').onsubmit = async e => {
+    e.preventDefault(); $('#np-go').disabled = true;
+    try { await auth.newPassword($('#np-pass').value); history.replaceState(null, '', location.pathname); toast('Senha alterada!'); start(await auth.session()); }
+    catch (err) { newPasswordScreen(/different|same/i.test(err.message) ? 'Use uma senha diferente da antiga.' : err.message); }
+  };
 }
 async function enter() {
-  const c = await loadCouple();
-  if (!c) return coupleSetup();
+  let c = await loadCouple();
+  // Todo mundo começa com o próprio espaço: o app funciona sozinho, e o par entra depois
+  if (!c && !demo) { await couples.create(state.user.name || 'Eu'); c = await loadCouple(); }
   showApp(true);
   render();
 }
 let unsub;
 async function start(session) {
-  state.user = { id: session.user.id, email: session.user.email };
+  state.user = { id: session.user.id, email: session.user.email, name: session.user.user_metadata?.display_name || '' };
   unsub?.(); unsub = subscribe(() => render());
   try { await enter(); } catch (e) { errorScreen(e); }
 }
@@ -811,12 +841,12 @@ async function boot() {
     if (!configured && !demo) return setupWarning();
     if (demo) {
       const st = demoCtl.stage();
-      if (st === 'account') welcome('up'); else if (st === 'couple') coupleSetup(); else if (st === 'invite') invite('T8TUTS'); else await start(await auth.session());
+      if (st === 'done') await start(await auth.session()); else welcome('up');
       return;
     }
     const s = await auth.session();
     if (s) await start(s); else welcome();
-    if (!demo) auth.onChange(s2 => { if (!s2) welcome(); });
+    if (!demo) auth.onChange((s2, ev) => { if (ev === 'PASSWORD_RECOVERY') newPasswordScreen(); else if (!s2) welcome(); });
   } catch (e) { fail(e); welcome(); }
   finally { $('#splash').classList.add('out'); }
 }

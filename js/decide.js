@@ -157,7 +157,7 @@ const pickT = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.tit
 
 // Itens que os dois aprovaram, na ordem das cartas
 export function matches(session, votes, members) {
-  if (!session || members.length < 2) return [];
+  if (!session || !members.length) return []; // sozinho: o primeiro sim já é o escolhido
   return session.candidates.filter(c =>
     members.every(m => votes.some(v => v.user_id === m.id && v.item_key === key(c) && v.vote)));
 }

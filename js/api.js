@@ -15,10 +15,13 @@ const must = ({ data, error }) => { if (error) throw error; return data; };
 /* ---------------- Login ---------------- */
 export const auth = {
   session: async () => (await sb.auth.getSession()).data.session,
-  signUp: (name, email, password) => sb.auth.signUp({ email, password, options: { data: { display_name: name } } }).then(must),
+  // Gênero, nascimento e consentimento vão para private_profiles (só a própria pessoa vê)
+  signUp: (name, email, password, extra = {}) => sb.auth.signUp({ email, password, options: { data: { display_name: name, ...extra } } }).then(must),
+  forgot: email => sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(must),
+  newPassword: password => sb.auth.updateUser({ password }).then(must),
   signIn: (email, password) => sb.auth.signInWithPassword({ email, password }).then(must),
   signOut: () => sb.auth.signOut(),
-  onChange: fn => sb.auth.onAuthStateChange((_e, s) => fn(s)),
+  onChange: fn => sb.auth.onAuthStateChange((e, s) => fn(s, e)),
 };
 
 /* ---------------- Estado do casal ---------------- */

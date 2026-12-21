@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><clipPath id="r"><rect width="512" height="512" rx="116"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect width="512" height="512" fill="#0abab5"/>
+    <!-- corpo da claquete -->
+    <rect x="70" y="178" width="372" height="264" rx="34" fill="#2a1a12"/>
+    <!-- faixa listrada do corpo -->
+    <clipPath id="b"><rect x="70" y="178" width="372" height="62" rx="0"/></clipPath>
+    <g clip-path="url(#b)"><rect x="70" y="178" width="372" height="62" fill="#f5ebe0"/>
+      <g fill="#2a1a12"><path d="M70 178h46l-40 62H30z"/><path d="M160 178h46l-40 62h-46z"/><path d="M250 178h46l-40 62h-46z"/><path d="M340 178h46l-40 62h-46z"/><path d="M430 178h46l-40 62h-46z"/></g></g>
+    <!-- braço aberto da claquete -->
+    <g transform="rotate(-14 84 160)">
+      <rect x="70" y="104" width="372" height="58" rx="12" fill="#f5ebe0"/>
+      <clipPath id="a"><rect x="70" y="104" width="372" height="58" rx="12"/></clipPath>
+      <g clip-path="url(#a)" fill="#2a1a12"><path d="M116 104h46l-40 58H76z"/><path d="M206 104h46l-40 58h-46z"/><path d="M296 104h46l-40 58h-46z"/><path d="M386 104h46l-40 58h-46z"/></g>
+    </g>
+    <circle cx="84" cy="164" r="16" fill="#e0913f"/>
+    <!-- T' -->
+    <rect x="152" y="274" width="160" height="38" rx="6" fill="#0abab5"/><rect x="212" y="274" width="40" height="142" rx="6" fill="#0abab5"/>
+    <path d="M318 270h30l-18 48h-26z" fill="#f5ebe0"/>
+    <!-- 8 de rolos -->
+    <g fill="none" stroke="#e0913f" stroke-width="13"><circle cx="372" cy="330" r="22"/><circle cx="372" cy="384" r="26"/></g>
+  </g>
+</svg>
