@@ -573,7 +573,7 @@ function decideView() {
     <div class="deck" id="deck">${left.slice(0, 2).reverse().map((c, i, a) => `<div class="swipe ${i < a.length - 1 ? 'back' : ''}" data-k="${esc(key(c))}">
       ${img(c.poster_path, 'w500') ? `<img src="${esc(img(c.poster_path, 'w500'))}" alt="">` : `<div class="ph" style="background:linear-gradient(160deg,hsl(${hue(c.tmdb_id)} 62% 62%),hsl(${(hue(c.tmdb_id) + 40) % 360} 55% 34%));color:#fff">${esc(c.title)}</div>`}
       <span class="stamp yes">SIM</span><span class="stamp no">NÃO</span>
-      <div class="info"><h2>${esc(c.title)}</h2><p class="small" style="opacity:.8;margin-top:4px">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}</p>${c.overview ? `<p>${esc(c.overview)}</p>` : ''}</div>
+      <div class="info"><h2>${esc(c.title)}</h2><p class="small" style="opacity:.8;margin-top:4px">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>${c.overview ? `<p>${esc(c.overview)}</p>` : ''}</div>
     </div>`).join('')}</div>
     <div class="swipe-btns"><button class="round" data-vote="0" aria-label="Não"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
       <button class="round yes" data-vote="1" aria-label="Sim"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg></button></div>

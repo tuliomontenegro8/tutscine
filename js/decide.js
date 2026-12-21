@@ -28,7 +28,8 @@ const Q = {
     { v: 'tanto', label: 'Tanto faz', hint: '' },
   ]},
   origin: { title: 'Nacional ou gringo?', options: [
-    { v: 'br', label: 'Brasileiro', hint: 'cinema e série nacional' },
+    { v: 'br', label: 'Nacional', hint: 'feito no Brasil' },
+    { v: 'gringo', label: 'Gringo', hint: 'feito lá fora' },
     { v: 'tanto', label: 'Tanto faz', hint: '' },
   ]},
   acclaim: { title: 'Quão exigentes vocês estão?', options: [
@@ -86,56 +87,69 @@ function score(t, a, type) {
   return s;
 }
 
+const isBR = t => t.original_language === 'pt' || (t.origin_country || []).includes('BR');
+const okOrigin = (t, a) => a.origin === 'br' ? isBR(t) : a.origin === 'gringo' ? !isBR(t) : true;
+
+// Sempre fecha 8 opções: começa respeitando todas as respostas e, se faltar,
+// vai afrouxando um filtro de cada vez (do menos ao mais importante).
 export async function buildCandidates(a) {
   const type = a.time === 'serie' ? 'tv' : 'movie';
-  const seen = new Set(state.entries.map(key).concat(state.shared.map(key)));
+  const seen = new Set(state.entries.filter(e => e.user_id === state.user.id || state.members.some(m => m.id === e.user_id)).map(key).concat(state.shared.map(key)));
+  const inList = new Set(state.watch.map(key));
   const out = [];
+  const has = t => out.some(o => key(o) === key(t));
+  const add = (t, from, relaxed) => { if (out.length < 8 && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed }); };
 
   // 1) Da lista: interesse dos dois + combinação com as respostas
-  if (a.source !== 'novo') {
-    const list = state.watch
-      .filter(w => (a.time === 'serie' ? w.media_type === 'tv' : w.media_type === 'movie' || a.time === 'livre'))
-      .filter(w => !w.runtime || w.media_type === 'tv' || w.runtime <= MAX[a.time])
-      .filter(w => okYear(w, a))
-      .map(w => {
-        const lv = state.members.map(m => state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 2);
-        return { t: w, s: score(w, a, w.media_type) + lv.reduce((x, y) => x + y, 0) + Math.random() };
-      })
-      .sort((x, y) => y.s - x.s);
-    const take = a.source === 'lista' ? 8 : 4;
-    list.slice(0, take).forEach(({ t }) => out.push({ ...pickT(t), from: 'lista' }));
-  }
+  const listFor = strict => state.watch
+    .filter(w => (a.time === 'serie' ? w.media_type === 'tv' : w.media_type === 'movie' || a.time === 'livre'))
+    .filter(w => !strict || ((!w.runtime || w.media_type === 'tv' || w.runtime <= MAX[a.time]) && okYear(w, a) && okOrigin(w, a)))
+    .map(w => {
+      const lv = state.members.map(m => state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 2);
+      return { t: w, s: score(w, a, w.media_type) + lv.reduce((x, y) => x + y, 0) + Math.random() };
+    })
+    .sort((x, y) => y.s - x.s).map(x => x.t);
+  if (a.source !== 'novo') listFor(true).slice(0, a.source === 'lista' ? 8 : 4).forEach(t => add(t, 'lista'));
 
   // 2) Novidades do TMDB, sem repetir o que já viram ou já está na lista
-  if (a.source !== 'lista' || out.length < 3) {
-    const g = G[type][a.mood];
-    const params = {
-      sort_by: 'popularity.desc',
-      'vote_average.gte': a.acclaim === 'top' ? '7.6' : a.acclaim === 'pipoca' ? '5.8' : '6.8',
-      'vote_count.gte': a.origin === 'br' ? '50' : type === 'movie' ? '400' : '200',
-      page: String(1 + Math.floor(Math.random() * (a.origin === 'br' ? 2 : 4))),
-    };
-    if (g.length) params.with_genres = g.join('|');
-    const without = [...(a.weight === 'leve' ? HEAVY : []), ...(a.animation === 'nao' ? [16] : []), ...(a.romance === 'nao' && type === 'movie' ? [10749] : [])];
-    if (without.length) params.without_genres = without.join(',');
-    if (a.origin === 'br') params.with_origin_country = 'BR';
-    const yr = YEARS[a.era], dk = type === 'movie' ? 'primary_release_date' : 'first_air_date';
-    if (yr) { if (yr[0]) params[dk + '.gte'] = yr[0] + '-01-01'; if (yr[1] < 9999) params[dk + '.lte'] = yr[1] + '-12-31'; }
-    if (type === 'movie' && a.time !== 'livre') params['with_runtime.lte'] = String(MAX[a.time]);
-    const inList = new Set(state.watch.map(key));
-    const fill = async p => {
-      const res = (await movies.discover(type, p))
-        .filter(t => !seen.has(key(t)) && !inList.has(key(t)) && !out.some(o => key(o) === key(t)) && okYear(t, a))
-        .map(t => ({ t, s: score(t, a, type) + Math.random() * 2 }))
-        .sort((x, y) => y.s - x.s).map(x => x.t);
-      for (const t of res) { if (out.length >= 8) break; out.push({ ...pickT(t), from: 'novo' }); }
-    };
-    try {
-      await fill(params);
-      // Poucas opções? Afrouxa o filtro de gênero e tenta de novo
-      if (out.length < 8 && params.with_genres) { const { with_genres, ...rest } = params; await fill({ ...rest, page: '1' }); }
-    } catch (e) { console.warn(e); }
+  const g = G[type][a.mood];
+  const without = [...(a.weight === 'leve' ? HEAVY : []), ...(a.animation === 'nao' ? [16] : []), ...(a.romance === 'nao' && type === 'movie' ? [10749] : [])];
+  const yr = YEARS[a.era], dk = type === 'movie' ? 'primary_release_date' : 'first_air_date';
+  const base = { sort_by: 'popularity.desc', 'vote_average.gte': a.acclaim === 'top' ? '7.6' : a.acclaim === 'pipoca' ? '5.8' : '6.8', 'vote_count.gte': a.origin === 'br' ? '30' : type === 'movie' ? '300' : '150' };
+  if (g.length) base.with_genres = g.join('|');
+  if (without.length) base.without_genres = without.join(',');
+  if (a.origin === 'br') base.with_origin_country = 'BR';
+  if (yr) { if (yr[0]) base[dk + '.gte'] = yr[0] + '-01-01'; if (yr[1] < 9999) base[dk + '.lte'] = yr[1] + '-12-31'; }
+  if (type === 'movie' && a.time !== 'livre') base['with_runtime.lte'] = String(MAX[a.time]);
+
+  const drop = (p, ...ks) => { const c = { ...p }; ks.forEach(k => delete c[k]); return c; };
+  const steps = [
+    { p: base, strict: true },
+    { p: drop(base, dk + '.gte', dk + '.lte'), strict: false },                                   // esquece a época
+    { p: { ...drop(base, dk + '.gte', dk + '.lte'), 'vote_average.gte': '6', 'vote_count.gte': '50' } }, // menos exigente
+    { p: drop(base, dk + '.gte', dk + '.lte', 'with_genres', 'vote_average.gte') },                 // outro gênero
+    { p: drop(base, dk + '.gte', dk + '.lte', 'with_genres', 'vote_average.gte', 'with_runtime.lte') }, // mais longo
+    { p: { sort_by: 'popularity.desc', 'vote_count.gte': '100' } },                                // o que está em alta
+  ];
+  const want = 8;
+  const fresh = (t, strict) => !seen.has(key(t)) && !inList.has(key(t)) && !has(t) && (!strict || (okYear(t, a) && okOrigin(t, a)));
+  if (a.source !== 'lista' || out.length < want) {
+    for (const [i, st] of steps.entries()) {
+      if (out.length >= want) break;
+      for (const page of i === 0 ? [1 + Math.floor(Math.random() * 3), 1] : [1, 2]) {
+        if (out.length >= want) break;
+        try {
+          const res = (await movies.discover(type, { ...st.p, page: String(page) }))
+            .filter(t => fresh(t, i === 0))
+            .map(t => ({ t, s: score(t, a, type) + Math.random() * 2 })).sort((x, y) => y.s - x.s).map(x => x.t);
+          res.forEach(t => add(t, 'novo', i > 0));
+        } catch (e) { console.warn(e); }
+      }
+    }
   }
+  // 3) Último recurso: itens da lista que não batem com tudo e o que está em alta
+  if (out.length < want) listFor(false).forEach(t => add(t, 'lista', true));
+  if (out.length < want) { try { (await movies.trending()).filter(t => t.media_type === type && !seen.has(key(t))).forEach(t => add(t, 'novo', true)); } catch (e) { console.warn(e); } }
   return out.slice(0, 8);
 }
 

@@ -7,7 +7,7 @@ const KEY = 'tutscine-demo-v3';
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = (d = 0) => { const x = new Date(); x.setDate(x.getDate() - d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
-const SEASONS = { 21: 4, 22: 2, 23: 3, 24: 3, 25: 3, 26: 2 };
+const SEASONS = { 21: 4, 22: 2, 23: 3, 24: 3, 25: 3, 26: 2, 27: 4, 28: 2, 29: 5, 30: 9, 31: 10, 32: 4, 33: 2 };
 // Catálogo de exemplo (sinopses curtas escritas para a prévia)
 const C = [
   [1, 'movie', 'Questão de Tempo', 2013, [10749, 18, 14], 123, 'Um rapaz descobre que pode voltar no tempo e usa isso para acertar no amor e na família.'],
@@ -36,9 +36,16 @@ const C = [
   [24, 'tv', 'Ted Lasso', 2020, [35, 18], 32, 'Um técnico de futebol americano vai treinar um time inglês de futebol.'],
   [25, 'tv', 'Bridgerton', 2020, [18], 60, 'Romances e fofocas na alta sociedade de Londres.'],
   [26, 'tv', 'Wandinha', 2022, [35, 80, 10765], 50, 'Wandinha Addams investiga mistérios na escola Nunca Mais.'],
+  [27, 'tv', 'Stranger Things', 2016, [18, 10765, 9648], 50, 'Amigos de uma cidadezinha enfrentam criaturas de outra dimensão.'],
+  [28, 'tv', 'Cidade Invisível', 2021, [10765, 18, 9648], 40, 'Um policial descobre criaturas do folclore brasileiro escondidas no Rio.'],
+  [29, 'tv', 'Sintonia', 2019, [18, 80], 45, 'Três amigos da quebrada seguem caminhos diferentes em São Paulo.'],
+  [30, 'tv', 'The Office', 2005, [35], 22, 'O dia a dia constrangedor de um escritório de papel.'],
+  [31, 'tv', 'Friends', 1994, [35], 22, 'Seis amigos, um café e muita confusão em Nova York.'],
+  [32, 'tv', 'Succession', 2018, [18], 60, 'Uma família bilionária briga pelo controle do império.'],
+  [33, 'tv', 'Arcane', 2021, [16, 10765, 10759], 40, 'Duas irmãs em lados opostos de uma cidade em guerra.'],
 ].map(([id, type, title, year, g, rt, ov]) => ({
   tmdb_id: id, media_type: type, title, original: '', year, poster_path: null, backdrop_path: null,
-  overview: ov, genre_ids: g, vote: 7.5, runtime: rt,
+  overview: ov, genre_ids: g, vote: 7.5, runtime: rt, original_language: [8, 13, 14, 28, 29].includes(id) ? 'pt' : 'en',
   ...(type === 'tv' ? { seasons: SEASONS[id], season_list: Array.from({ length: SEASONS[id] }, (_, n) => ({ n: n + 1, eps: [8, 10, 9, 10][n % 4], year: year + n })) } : {}),
 }));
 const byId = (type, id) => C.find(c => c.media_type === type && c.tmdb_id === id);
@@ -195,6 +202,7 @@ export function installDemo() {
     await wait(300);
     const g = (p.with_genres || '').split('|').filter(Boolean).map(Number);
     const no = (p.without_genres || '').split(',').filter(Boolean).map(Number);
+    if (p.with_origin_country === 'BR') return C.filter(c => c.media_type === type && c.original_language === 'pt');
     return C.filter(c => c.media_type === type && (!g.length || c.genre_ids.some(x => g.includes(x))) && !c.genre_ids.some(x => no.includes(x))
       && (!p['with_runtime.lte'] || !g.length || c.runtime <= +p['with_runtime.lte']));
   };

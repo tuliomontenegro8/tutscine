@@ -198,6 +198,8 @@ const norm = (x, type = x.media_type) => ({
   genre_ids: x.genre_ids || (x.genres || []).map(g => g.id),
   vote: x.vote_average || 0,
   runtime: x.runtime || (x.episode_run_time || [])[0] || null,
+  original_language: x.original_language || '',
+  origin_country: x.origin_country || (x.production_countries || []).map(c => c.iso_3166_1),
 });
 
 export const movies = {
