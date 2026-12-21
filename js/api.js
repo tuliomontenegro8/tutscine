@@ -180,8 +180,10 @@ const TMDB = 'https://api.themoviedb.org/3';
 export const img = (path, size = 'w342') => path && !demo ? `https://image.tmdb.org/t/p/${size}${path}` : '';
 
 async function tmdb(path, params = {}) {
-  const q = new URLSearchParams({ language: TMDB_LANG, ...params });
-  const r = await fetch(`${TMDB}${path}?${q}`, { headers: { Authorization: `Bearer ${TMDB_TOKEN}`, accept: 'application/json' } });
+  // Aceita os dois tipos de chave do TMDB: a "API Key" curta (v3) ou o "Read Access Token" longo
+  const v3 = /^[0-9a-f]{32}$/i.test(TMDB_TOKEN);
+  const q = new URLSearchParams({ language: TMDB_LANG, ...params, ...(v3 ? { api_key: TMDB_TOKEN } : {}) });
+  const r = await fetch(`${TMDB}${path}?${q}`, { headers: v3 ? { accept: 'application/json' } : { Authorization: `Bearer ${TMDB_TOKEN}`, accept: 'application/json' } });
   if (!r.ok) throw new Error('TMDB ' + r.status);
   return r.json();
 }
