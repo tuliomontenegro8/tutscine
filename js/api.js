@@ -19,6 +19,10 @@ export const auth = {
   signUp: (name, email, password, extra = {}) => sb.auth.signUp({ email, password, options: { data: { display_name: name, ...extra } } }).then(must),
   forgot: email => sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(must),
   newPassword: password => sb.auth.updateUser({ password }).then(must),
+  // Código de recuperação (troca a senha sem e-mail). O banco guarda só o hash.
+  recoveryCode: () => sb.rpc('new_recovery_code').then(must),
+  hasRecovery: () => sb.rpc('has_recovery_code').then(must),
+  resetWithCode: (email, code, password) => sb.rpc('reset_password_with_code', { p_email: email, p_code: code, p_password: password }).then(must),
   signIn: (email, password) => sb.auth.signInWithPassword({ email, password }).then(must),
   signOut: () => sb.auth.signOut(),
   onChange: fn => sb.auth.onAuthStateChange((e, s) => fn(s, e)),

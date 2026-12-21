@@ -406,8 +406,8 @@ function meSheet() {
   const m = me();
   const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
   openSheet(`${head('Você')}
-    <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver?. Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
-    <button class="btn ghost block" id="me-push" style="margin:0 0 16px">🔔 Avisos no celular</button>
+    <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver? Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
+    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button></div>
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
@@ -428,6 +428,11 @@ function meSheet() {
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
     ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
     $('#me-push', s).onclick = () => { closeSheet(); setTimeout(activitySheet, 250); };
+    $('#me-code', s).onclick = async () => {
+      const b = $('#me-code', s);
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Gerar um novo? O antigo para de valer. Toque de novo'; return; }
+      try { const c = await auth.recoveryCode(); closeSheet(); setTimeout(() => codeSheet(c), 250); } catch (e) { fail(e); }
+    };
     $('#leave', s)?.addEventListener('click', leaveSheet);
     let color = m.color, avatar = m.avatar || 'letra';
     $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); $$('#stk button', s).forEach(x => x.style.background = color); };
@@ -519,7 +524,25 @@ function tasteSheet() {
       closeSheet(); go('#/decidir'); lastRoute = ''; render();
       setTimeout(() => toast('Pronto! Suas sugestões estão em "Pra você".'), 300);
     };
-    $('#t-skip', s).onclick = () => { closeSheet(); toast('Quando quiser, é só tocar em "Conte do que você gosta" no O que ver?.'); };
+    $('#t-skip', s).onclick = () => { closeSheet(); toast('Quando quiser, é só tocar em "Conte do que você gosta" no O que ver?'); };
+  });
+}
+
+/* ---------------- Código de recuperação ---------------- */
+function codeSheet(code, first = false) {
+  return new Promise(done => {
+    openSheet(`${head('Seu código de recuperação')}
+      <p class="muted">${first ? 'Guarde este código. Se um dia esquecer a senha, é com ele que você cria uma nova, sem precisar de e-mail.' : 'Este é o seu código novo. O anterior parou de valer.'}</p>
+      <div class="rcode" id="rcode">${esc(code)}</div>
+      <button class="btn ghost block" id="rc-copy">Copiar código</button>
+      <p class="muted small">Dica: tire um print ou salve no bloco de notas ou no gerenciador de senhas. Ninguém do Tutscine consegue ver esse código depois, nem a gente.</p>
+      <label class="check"><input type="checkbox" id="rc-ok"><span>Guardei meu código num lugar seguro</span></label>
+      <button class="btn block" id="rc-done" disabled>Pronto</button>`, s => {
+      onSheetClose = done;
+      $('#rc-copy', s).onclick = () => navigator.clipboard?.writeText(code).then(() => toast('Código copiado'), () => toast(code));
+      $('#rc-ok', s).onchange = e => { $('#rc-done', s).disabled = !e.target.checked; };
+      $('#rc-done', s).onclick = () => closeSheet();
+    });
   });
 }
 
@@ -1010,18 +1033,28 @@ function welcome(mode = demo ? 'up' : 'in', msg = '') {
 function forgotScreen(email = '', msg = '') {
   showApp(false);
   view.innerHTML = `<div class="welcome">
-    <div class="art brand"><img src="icons/logo.svg" alt="" width="96" height="96"><div><h1>Esqueci minha senha</h1><p style="opacity:.8;margin-top:8px">Mandamos um link para você criar uma senha nova.</p></div></div>
-    <form class="form" id="f-forgot"><label class="f">E-mail da sua conta<input type="email" id="fg-email" autocomplete="email" required value="${esc(email)}"></label>
-      ${msg ? `<p class="${/enviamos/i.test(msg) ? 'ok' : 'err'}">${esc(msg)}</p>` : ''}
-      <button class="btn block" id="fg-go">Enviar link</button>
-      <button type="button" class="link" id="fg-back">Voltar para o login</button></form></div>`;
+    <div class="art brand"><img src="icons/logo.svg" alt="" width="96" height="96"><div><h1>Esqueci minha senha</h1><p style="opacity:.8;margin-top:8px">Use o código de recuperação que você guardou quando criou a conta.</p></div></div>
+    <form class="form" id="f-forgot">
+      <label class="f">E-mail da sua conta<input type="email" id="fg-email" autocomplete="email" required value="${esc(email)}"></label>
+      <label class="f">Código de recuperação<input type="text" id="fg-code" placeholder="TUTS-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label>
+      <label class="f">Senha nova<input type="password" id="fg-pass" autocomplete="new-password" minlength="6" required></label>
+      ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+      <button class="btn block" id="fg-go">Trocar a senha e entrar</button>
+      <button type="button" class="link" id="fg-back">Voltar para o login</button></form>
+    <p class="muted small" style="margin-top:14px">Perdeu o código também? Peça ajuda a quem cuida do Tutscine.</p></div>`;
   $('#fg-back').onclick = () => welcome('in');
   $('#f-forgot').onsubmit = async e => {
     e.preventDefault(); $('#fg-go').disabled = true;
-    const em = $('#fg-email').value.trim();
-    if (demo) return forgotScreen(em, 'Pronto! Enviamos o link para o seu e-mail. (Na prévia, nada é enviado de verdade.)');
-    try { await auth.forgot(em); forgotScreen(em, 'Pronto! Enviamos o link para o seu e-mail. Abra pelo celular e crie a senha nova. Confira o spam.'); }
-    catch (err) { forgotScreen(em, /rate|limit/i.test(err.message) ? 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.' : err.message); }
+    const em = $('#fg-email').value.trim(), code = $('#fg-code').value.trim(), pw = $('#fg-pass').value;
+    try {
+      const r = await auth.resetWithCode(em, code, pw);
+      if (r === 'ok') {
+        if (demo) { toast('Senha trocada! Na prévia não existe senha de verdade.'); return welcome('in'); }
+        await auth.signIn(em, pw); toast('Senha trocada! Bem-vindo de volta.');
+        return; // a entrada no app acontece pelo onChange; lá aparece um código novo para guardar
+      }
+      forgotScreen(em, r === 'locked' ? 'Muitas tentativas erradas. Espere 1 hora e tente de novo.' : r === 'weak_password' ? 'A senha nova precisa ter pelo menos 6 caracteres.' : 'E-mail ou código não conferem. Confira e tente de novo.');
+    } catch (err) { forgotScreen(em, /reset_password_with_code|function/i.test(err.message) ? 'Essa função ainda não foi ligada no banco.' : 'Não deu certo. Tenta de novo?'); }
   };
 }
 function newPasswordScreen(msg = '') {
@@ -1044,7 +1077,9 @@ async function enter() {
   showApp(true);
   myTaste = await taste.get().catch(() => null);
   render();
-  if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 900); }
+  const has = await auth.hasRecovery().catch(() => true); // se o banco ainda não tem a função, segue sem
+  if (!has) { try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
+  if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 400); }
 }
 let unsub;
 async function start(session) {

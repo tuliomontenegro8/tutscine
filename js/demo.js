@@ -133,6 +133,9 @@ export function installDemo() {
   auth.session = async () => ({ user: { id: db.me, email: 'previa@tutscine' } });
   auth.signOut = async () => { localStorage.removeItem(KEY); location.reload(); };
   auth.onChange = () => {};
+  auth.hasRecovery = async () => !!db.recovery;
+  auth.recoveryCode = async () => { db.recovery = true; save(); return 'TUTS-8K2M-9QXD-4HPA'; };
+  auth.resetWithCode = async (e, c) => (c.replace(/[^a-z0-9]/gi, '').toUpperCase() === 'TUTS8K2M9QXD4HPA' ? 'ok' : 'invalid');
 
   couples.rename = async name => { db.couple.name = name; sync(); };
   couples.update = async p => { Object.assign(db.couple, p); sync(); };

@@ -154,6 +154,8 @@ p { margin: 0; }
 .r-hint { font-size: 13px; opacity: .6; }
 .r-actions { display: grid; gap: 8px; margin-top: 8px; }
 .r-actions .btn.ghost { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); }
+.rcode { font: 800 clamp(17px, 5.2vw, 28px)/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-align: center; padding: 18px 12px; margin: 14px 0 10px; border-radius: 18px; background: var(--tiffany-soft); color: var(--tiffany-ink); user-select: all; overflow-wrap: anywhere; }
+.me-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; margin: 0 0 16px; }
 .perks { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .perk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
   animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }
