@@ -1,34 +1,35 @@
 -- Tutscine: estrutura do banco (Supabase / Postgres)
 -- Cole tudo no SQL Editor do Supabase e clique em "Run". Pode rodar de novo sem quebrar nada.
 --
--- Ideia geral: tudo pertence a um "casal" (couples). Cada pessoa só enxerga
--- os dados do(s) casal(is) de que faz parte (regras de RLS no fim do arquivo).
--- Assim, o mesmo banco já serve para muitos casais quando virar produto.
+-- Ideia geral:
+--  * O diário (entries) é de cada PESSOA. Se ela sair do casal, leva o diário junto.
+--  * Lista, opinião do casal e rodadas do "O que ver?" são do CASAL.
+--  * Quem vê o diário de alguém: o par do casal e os amigos aceitos, exceto o que for marcado "só pra mim".
+-- Assim o mesmo banco já serve para muitos casais quando virar produto.
 
 create extension if not exists pgcrypto;
 
--- Perfil de cada pessoa (1 por login)
+-- ---------- Pessoas ----------
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null default '',
   color text not null default '#0abab5',
+  friend_code text not null unique default upper(substr(md5(random()::text), 1, 6)),
   created_at timestamptz not null default now()
 );
 
--- Casal
+-- ---------- Casal ----------
 create table if not exists public.couples (
   id uuid primary key default gen_random_uuid(),
   name text not null default 'Nós dois',
+  tagline text not null default '',
+  color text not null default '#0abab5',
+  art text not null default 'rolos',
+  since date,
   invite_code text not null unique default upper(substr(md5(random()::text), 1, 6)),
   plan text not null default 'free',            -- futuro: monetização
   created_at timestamptz not null default now()
 );
-
--- Personalização da aba do casal
-alter table public.couples add column if not exists tagline text not null default '';
-alter table public.couples add column if not exists color text not null default '#0abab5';
-alter table public.couples add column if not exists since date;
-alter table public.couples add column if not exists art text not null default 'rolos';
 
 create table if not exists public.couple_members (
   couple_id uuid not null references public.couples(id) on delete cascade,
@@ -37,10 +38,19 @@ create table if not exists public.couple_members (
   primary key (couple_id, user_id)
 );
 
--- Diário pessoal: o que cada um viu e achou (aba "Túlio" / aba "Isadora")
+-- ---------- Amizades (amigos de fora do casal) ----------
+create table if not exists public.friendships (
+  requester uuid not null references auth.users(id) on delete cascade,
+  addressee uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted')),
+  created_at timestamptz not null default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee)
+);
+
+-- ---------- Diário pessoal ----------
 create table if not exists public.entries (
   id uuid primary key default gen_random_uuid(),
-  couple_id uuid not null references public.couples(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
   tmdb_id bigint not null,
   media_type text not null check (media_type in ('movie','tv')),
@@ -51,13 +61,16 @@ create table if not exists public.entries (
   comment text not null default '',
   tags text[] not null default '{}',
   together boolean not null default false,
+  private boolean not null default false,       -- "só pra mim": não aparece para o par nem para amigos
+  season_ratings jsonb not null default '{}',   -- séries: {"1": 8.5, "2": 9}
+  progress jsonb,                               -- séries: {"season":2,"episode":5,"status":"watching"|"done"|"dropped"}
   watched_on date not null default current_date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (user_id, couple_id, media_type, tmdb_id)
+  unique (user_id, media_type, tmdb_id)
 );
 
--- Opinião do casal (aba "Sessão Compartida")
+-- Opinião do casal (aba do casal)
 create table if not exists public.shared_reviews (
   id uuid primary key default gen_random_uuid(),
   couple_id uuid not null references public.couples(id) on delete cascade,
@@ -84,7 +97,7 @@ create table if not exists public.watchlist (
   title text not null,
   poster_path text,
   year int,
-  runtime int,                 -- minutos (filme) ou duração do episódio (série)
+  runtime int,
   genre_ids int[] not null default '{}',
   note text not null default '',
   suggested_by uuid default auth.uid(),
@@ -92,7 +105,6 @@ create table if not exists public.watchlist (
   unique (couple_id, media_type, tmdb_id)
 );
 
--- Quanto cada um está a fim de ver (1 = tanto faz, 2 = quero, 3 = quero muito)
 create table if not exists public.watch_interest (
   watch_id uuid not null references public.watchlist(id) on delete cascade,
   couple_id uuid not null references public.couples(id) on delete cascade,
@@ -101,7 +113,7 @@ create table if not exists public.watch_interest (
   primary key (watch_id, user_id)
 );
 
--- "Vamos assistir o quê?": uma rodada de decisão com até 8 opções
+-- "Vamos assistir o quê?"
 create table if not exists public.decide_sessions (
   id uuid primary key default gen_random_uuid(),
   couple_id uuid not null references public.couples(id) on delete cascade,
@@ -117,26 +129,42 @@ create table if not exists public.decide_votes (
   session_id uuid not null references public.decide_sessions(id) on delete cascade,
   couple_id uuid not null references public.couples(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
-  item_key text not null,      -- ex.: "movie:550"
+  item_key text not null,
   vote boolean not null,
   created_at timestamptz not null default now(),
   primary key (session_id, user_id, item_key)
 );
 
-create index if not exists entries_couple on public.entries (couple_id);
+-- ---------- Avisos ----------
+-- Cada coisa que um faz e o outro deveria saber vira uma linha aqui (o sininho do app).
+create table if not exists public.activity (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references public.couples(id) on delete cascade,
+  actor uuid not null references auth.users(id) on delete cascade,
+  kind text not null,          -- 'entry' | 'watch' | 'round' | 'match' | 'shared'
+  payload jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+-- Celulares que aceitaram notificação (Web Push)
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  subscription jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists entries_user on public.entries (user_id);
 create index if not exists shared_couple on public.shared_reviews (couple_id);
 create index if not exists watch_couple on public.watchlist (couple_id);
 create index if not exists decide_couple on public.decide_sessions (couple_id, created_at desc);
+create index if not exists activity_couple on public.activity (couple_id, created_at desc);
 
 -- ---------- Funções ----------
-
--- A pessoa logada faz parte deste casal?
 create or replace function public.is_member(c uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from couple_members where couple_id = c and user_id = auth.uid());
 $$;
 
--- Duas pessoas que compartilham um casal podem ver o perfil uma da outra
 create or replace function public.shares_couple(other uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -144,18 +172,27 @@ language sql stable security definer set search_path = public as $$
     where a.user_id = auth.uid() and b.user_id = other);
 $$;
 
--- Cria um casal e já coloca quem criou dentro dele
+create or replace function public.is_friend(other uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from friendships where status = 'accepted'
+    and ((requester = auth.uid() and addressee = other) or (addressee = auth.uid() and requester = other)));
+$$;
+
+-- Posso ver o diário dessa pessoa?
+create or replace function public.can_see(other uuid) returns boolean
+language sql stable as $$ select other = auth.uid() or public.shares_couple(other) or public.is_friend(other); $$;
+
 create or replace function public.create_couple(couple_name text) returns public.couples
 language plpgsql security definer set search_path = public as $$
 declare c couples;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if exists (select 1 from couple_members where user_id = auth.uid()) then raise exception 'already_in_couple'; end if;
   insert into couples (name) values (coalesce(nullif(trim(couple_name), ''), 'Nós dois')) returning * into c;
   insert into couple_members (couple_id, user_id) values (c.id, auth.uid());
   return c;
 end $$;
 
--- Entra num casal pelo código de convite (máximo 2 pessoas)
 create or replace function public.join_couple(code text) returns public.couples
 language plpgsql security definer set search_path = public as $$
 declare c couples; n int;
@@ -163,6 +200,7 @@ begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   select * into c from couples where invite_code = upper(trim(code));
   if c.id is null then raise exception 'invalid_code'; end if;
+  if exists (select 1 from couple_members where user_id = auth.uid() and couple_id <> c.id) then raise exception 'already_in_couple'; end if;
   select count(*) into n from couple_members where couple_id = c.id;
   if n >= 2 and not exists (select 1 from couple_members where couple_id = c.id and user_id = auth.uid()) then
     raise exception 'couple_full';
@@ -171,7 +209,35 @@ begin
   return c;
 end $$;
 
--- Cria o perfil automaticamente quando alguém se cadastra
+-- Sair do casal: o diário pessoal continua com cada um. Se ninguém sobrar, o casal é apagado.
+create or replace function public.leave_couple() returns void
+language plpgsql security definer set search_path = public as $$
+declare c uuid;
+begin
+  select couple_id into c from couple_members where user_id = auth.uid() limit 1;
+  if c is null then return; end if;
+  delete from couple_members where couple_id = c and user_id = auth.uid();
+  update entries set together = false where user_id = auth.uid();
+  if not exists (select 1 from couple_members where couple_id = c) then delete from couples where id = c;
+  else update couples set invite_code = upper(substr(md5(random()::text), 1, 6)) where id = c; end if;
+end $$;
+
+-- Adicionar amigo pelo código de amigo (se o outro já tinha pedido, vira amizade aceita)
+create or replace function public.add_friend(code text) returns public.profiles
+language plpgsql security definer set search_path = public as $$
+declare p profiles;
+begin
+  select * into p from profiles where friend_code = upper(trim(code));
+  if p.id is null then raise exception 'invalid_code'; end if;
+  if p.id = auth.uid() then raise exception 'self'; end if;
+  if exists (select 1 from friendships where requester = p.id and addressee = auth.uid()) then
+    update friendships set status = 'accepted' where requester = p.id and addressee = auth.uid();
+  else
+    insert into friendships (requester, addressee) values (auth.uid(), p.id) on conflict do nothing;
+  end if;
+  return p;
+end $$;
+
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -180,25 +246,60 @@ begin
   on conflict (id) do nothing;
   return new;
 end $$;
-
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- ---------- Regras de acesso (RLS) ----------
+-- Gera os avisos automaticamente
+create or replace function public.log_activity() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c uuid; k text; p jsonb;
+begin
+  if tg_table_name = 'entries' then
+    if new.private then return new; end if;
+    select couple_id into c from couple_members where user_id = new.user_id limit 1;
+    k := 'entry'; p := jsonb_build_object('title', new.title, 'rating', new.rating);
+  elsif tg_table_name = 'watchlist' then
+    c := new.couple_id; k := 'watch'; p := jsonb_build_object('title', new.title);
+  elsif tg_table_name = 'decide_sessions' then
+    c := new.couple_id;
+    if tg_op = 'INSERT' then k := 'round'; p := jsonb_build_object('mode', new.answers->>'mode');
+    elsif new.status = 'matched' and old.status <> 'matched' then k := 'match'; p := jsonb_build_object('title', new.chosen->>'title');
+    else return new; end if;
+  elsif tg_table_name = 'shared_reviews' then
+    c := new.couple_id; k := 'shared'; p := jsonb_build_object('title', new.title, 'rating', new.rating);
+  end if;
+  if c is null or auth.uid() is null then return new; end if;
+  insert into activity (couple_id, actor, kind, payload) values (c, auth.uid(), k, p);
+  return new;
+end $$;
+drop trigger if exists act_entries on public.entries;
+create trigger act_entries after insert on public.entries for each row execute function public.log_activity();
+drop trigger if exists act_watch on public.watchlist;
+create trigger act_watch after insert on public.watchlist for each row execute function public.log_activity();
+drop trigger if exists act_round on public.decide_sessions;
+create trigger act_round after insert or update on public.decide_sessions for each row execute function public.log_activity();
+drop trigger if exists act_shared on public.shared_reviews;
+create trigger act_shared after insert on public.shared_reviews for each row execute function public.log_activity();
 
+-- ---------- Regras de acesso (RLS) ----------
 alter table public.profiles enable row level security;
 alter table public.couples enable row level security;
 alter table public.couple_members enable row level security;
+alter table public.friendships enable row level security;
 alter table public.entries enable row level security;
 alter table public.shared_reviews enable row level security;
 alter table public.watchlist enable row level security;
 alter table public.watch_interest enable row level security;
 alter table public.decide_sessions enable row level security;
 alter table public.decide_votes enable row level security;
+alter table public.activity enable row level security;
+alter table public.push_subscriptions enable row level security;
 
+-- Perfis: vejo o meu, o do par, dos amigos e de quem me pediu amizade
 drop policy if exists p_profiles_read on public.profiles;
-create policy p_profiles_read on public.profiles for select using (id = auth.uid() or public.shares_couple(id));
+create policy p_profiles_read on public.profiles for select using (
+  public.can_see(id) or exists (select 1 from friendships f where (f.requester = auth.uid() and f.addressee = id) or (f.addressee = auth.uid() and f.requester = id)));
 drop policy if exists p_profiles_write on public.profiles;
 create policy p_profiles_write on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
 
@@ -210,15 +311,19 @@ create policy p_couples_update on public.couples for update using (public.is_mem
 drop policy if exists p_members_read on public.couple_members;
 create policy p_members_read on public.couple_members for select using (public.is_member(couple_id));
 
--- Diário pessoal: o casal todo lê, só o dono escreve
-drop policy if exists p_entries_read on public.entries;
-create policy p_entries_read on public.entries for select using (public.is_member(couple_id));
-drop policy if exists p_entries_write on public.entries;
-create policy p_entries_write on public.entries for all
-  using (user_id = auth.uid() and public.is_member(couple_id))
-  with check (user_id = auth.uid() and public.is_member(couple_id));
+drop policy if exists p_friends_read on public.friendships;
+create policy p_friends_read on public.friendships for select using (requester = auth.uid() or addressee = auth.uid());
+drop policy if exists p_friends_update on public.friendships;
+create policy p_friends_update on public.friendships for update using (addressee = auth.uid()) with check (addressee = auth.uid());
+drop policy if exists p_friends_delete on public.friendships;
+create policy p_friends_delete on public.friendships for delete using (requester = auth.uid() or addressee = auth.uid());
 
--- Tabelas do casal: os dois leem e escrevem
+-- Diário: o dono vê tudo; par e amigos veem só o que não é "só pra mim"
+drop policy if exists p_entries_read on public.entries;
+create policy p_entries_read on public.entries for select using (user_id = auth.uid() or (not private and public.can_see(user_id)));
+drop policy if exists p_entries_write on public.entries;
+create policy p_entries_write on public.entries for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
 do $$
 declare t text;
 begin
@@ -226,12 +331,6 @@ begin
     execute format('drop policy if exists p_%1$s_all on public.%1$s', t);
     execute format('create policy p_%1$s_all on public.%1$s for all using (public.is_member(couple_id)) with check (public.is_member(couple_id))', t);
   end loop;
-end $$;
-
--- Interesse e votos: os dois leem, cada um escreve o seu
-do $$
-declare t text;
-begin
   foreach t in array array['watch_interest','decide_votes'] loop
     execute format('drop policy if exists p_%1$s_read on public.%1$s', t);
     execute format('create policy p_%1$s_read on public.%1$s for select using (public.is_member(couple_id))', t);
@@ -240,11 +339,16 @@ begin
   end loop;
 end $$;
 
+drop policy if exists p_activity_read on public.activity;
+create policy p_activity_read on public.activity for select using (public.is_member(couple_id));
+drop policy if exists p_push_own on public.push_subscriptions;
+create policy p_push_own on public.push_subscriptions for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
 -- ---------- Tempo real ----------
 do $$
 declare t text;
 begin
-  foreach t in array array['entries','shared_reviews','watchlist','watch_interest','decide_sessions','decide_votes','profiles'] loop
+  foreach t in array array['entries','shared_reviews','watchlist','watch_interest','decide_sessions','decide_votes','profiles','activity','friendships','couple_members'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;

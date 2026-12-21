@@ -25,7 +25,9 @@ export const auth = {
 export const state = {
   user: null,          // { id, email }
   couple: null,        // linha de couples
-  members: [],         // perfis [{ id, display_name, color }]
+  members: [],         // perfis [{ id, display_name, color, friend_code }]
+  friends: [],         // amigos de fora do casal [{ id, display_name, color, status, incoming }]
+  activity: [],        // avisos do casal (sininho)
   entries: [],
   shared: [],
   watch: [],
@@ -52,15 +54,24 @@ export async function loadCouple() {
 export async function refresh() {
   if (hooks.refresh) return hooks.refresh();
   const c = state.couple.id;
-  const [members, entries, shared, watch, interest, sessions] = await Promise.all([
-    sb.from('couple_members').select('user_id, joined_at, profiles:user_id(id, display_name, color)').eq('couple_id', c).order('joined_at'),
-    sb.from('entries').select('*').eq('couple_id', c).order('watched_on', { ascending: false }).order('created_at', { ascending: false }),
+  const [members, entries, shared, watch, interest, sessions, fr, activity] = await Promise.all([
+    sb.from('couple_members').select('user_id, joined_at, profiles:user_id(id, display_name, color, friend_code)').eq('couple_id', c).order('joined_at'),
+    // O banco já devolve só o que posso ver: o meu, o do par e o dos amigos (menos o "só pra mim")
+    sb.from('entries').select('*').order('watched_on', { ascending: false }).order('created_at', { ascending: false }),
     sb.from('shared_reviews').select('*').eq('couple_id', c),
     sb.from('watchlist').select('*').eq('couple_id', c).order('created_at', { ascending: false }),
     sb.from('watch_interest').select('*').eq('couple_id', c),
     sb.from('decide_sessions').select('*').eq('couple_id', c).order('created_at', { ascending: false }).limit(1),
+    sb.from('friendships').select('*'),
+    sb.from('activity').select('*').eq('couple_id', c).order('created_at', { ascending: false }).limit(40),
   ]).then(rs => rs.map(must));
   state.members = members.map(m => m.profiles || { id: m.user_id, display_name: '', color: '#0abab5' });
+  state.activity = activity;
+  const other = f => f.requester === state.user.id ? f.addressee : f.requester;
+  const ids = fr.map(other);
+  const profs = ids.length ? must(await sb.from('profiles').select('id, display_name, color').in('id', ids)) : [];
+  state.friends = fr.map(f => ({ ...(profs.find(p => p.id === other(f)) || { id: other(f), display_name: '', color: '#7c6cf0' }), status: f.status, incoming: f.addressee === state.user.id }))
+    .filter(f => !state.members.some(m => m.id === f.id));
   Object.assign(state, { entries, shared, watch, interest });
   state.session = sessions[0] || null;
   state.votes = state.session
@@ -75,19 +86,27 @@ function listen() {
   const c = state.couple.id;
   const again = () => { clearTimeout(timer); timer = setTimeout(() => refresh().catch(console.error), 250); };
   channel = sb.channel('casal-' + c);
-  for (const table of ['entries', 'shared_reviews', 'watchlist', 'watch_interest', 'decide_sessions', 'decide_votes']) {
+  for (const table of ['entries', 'friendships']) channel.on('postgres_changes', { event: '*', schema: 'public', table }, again);
+  for (const table of ['shared_reviews', 'watchlist', 'watch_interest', 'decide_sessions', 'decide_votes', 'activity']) {
     channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter: `couple_id=eq.${c}` }, again);
     channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter: `couple_id=eq.${c}` }, again);
     channel.on('postgres_changes', { event: 'DELETE', schema: 'public', table }, again);
   }
   channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, again);
   channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'couple_members' }, again);
+  channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity', filter: `couple_id=eq.${c}` }, p => onActivity(p.new));
   channel.subscribe();
   // Ao voltar para o app (celular), atualiza tudo
   document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
 }
 
+// Avisos em tempo real (o app mostra um balão quando o par faz algo)
+export const activityHooks = new Set();
+function onActivity(a) { if (a.actor !== state.user.id) activityHooks.forEach(fn => fn(a)); }
+export const pushActivity = a => onActivity(a);
+
 export const couples = {
+  leave: () => sb.rpc('leave_couple').then(must),
   create: name => sb.rpc('create_couple', { couple_name: name }).then(must),
   join: code => sb.rpc('join_couple', { code }).then(must),
   rename: name => sb.from('couples').update({ name }).eq('id', state.couple.id).then(must),
@@ -103,8 +122,9 @@ const pick = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.titl
 
 export const entries = {
   save: (t, f) => sb.from('entries').upsert(
-    { ...base(), user_id: state.user.id, ...pick(t), ...f, updated_at: new Date().toISOString() },
-    { onConflict: 'user_id,couple_id,media_type,tmdb_id' }).then(must).then(refresh),
+    { user_id: state.user.id, ...pick(t), ...f, updated_at: new Date().toISOString() },
+    { onConflict: 'user_id,media_type,tmdb_id' }).then(must).then(refresh),
+  mine: () => sb.from('entries').select('*').eq('user_id', state.user.id).then(must),
   remove: id => sb.from('entries').delete().eq('id', id).then(must).then(refresh),
 };
 
@@ -125,6 +145,26 @@ export const watch = {
   interest: (watch_id, level) => sb.from('watch_interest').upsert(
     { watch_id, ...base(), user_id: state.user.id, level }, { onConflict: 'watch_id,user_id' }).then(must).then(refresh),
   remove: id => sb.from('watchlist').delete().eq('id', id).then(must).then(refresh),
+};
+
+export const friends = {
+  add: code => sb.rpc('add_friend', { code }).then(must).then(async p => { await refresh(); return p; }),
+  accept: id => sb.from('friendships').update({ status: 'accepted' }).eq('requester', id).eq('addressee', state.user.id).then(must).then(refresh),
+  remove: id => sb.from('friendships').delete().or(`and(requester.eq.${state.user.id},addressee.eq.${id}),and(requester.eq.${id},addressee.eq.${state.user.id})`).then(must).then(refresh),
+};
+
+// Notificações no celular (Web Push). Precisa da chave pública VAPID no config.js.
+export const push = {
+  supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  enable: async vapid => {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('denied');
+    const reg = await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(vapid.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(vapid.length / 4) * 4, '=')), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const json = sub.toJSON();
+    await sb.from('push_subscriptions').upsert({ endpoint: json.endpoint, user_id: state.user.id, subscription: json }).then(must);
+  },
 };
 
 export const decide = {
@@ -168,6 +208,7 @@ export const movies = {
     const t = norm(d, type);
     t.genres = (d.genres || []).map(g => g.name);
     t.seasons = d.number_of_seasons || null;
+    t.season_list = (d.seasons || []).filter(x => x.season_number > 0).map(x => ({ n: x.season_number, eps: x.episode_count, year: parseInt((x.air_date || '').slice(0, 4)) || null }));
     const br = d['watch/providers']?.results?.[TMDB_REGION];
     t.providers = (br?.flatrate || []).map(p => p.provider_name);
     return t;

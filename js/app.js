@@ -1,5 +1,6 @@
 // Tutscine: interface
-import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img } from './api.js';
+import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks } from './api.js';
+import { VAPID_PUBLIC_KEY } from './config.js';
 import { MODES, questionsFor, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
 import { ARTS, coupleArt } from './art.js';
@@ -13,7 +14,27 @@ const demoCtl = demo ? installDemo() : null;
 /* ---------------- Pequenas peças ---------------- */
 const me = () => state.members.find(m => m.id === state.user?.id) || { id: state.user?.id, display_name: 'Você', color: '#0abab5' };
 const partner = () => state.members.find(m => m.id !== state.user?.id);
-const person = id => state.members.find(m => m.id === id);
+const person = id => state.members.find(m => m.id === id) || state.friends.find(f => f.id === id);
+const myEntry = it => state.entries.find(e => e.user_id === state.user.id && key(e) === key(it));
+// Nota às cegas: a nota do par num título visto juntos fica escondida até eu dar a minha
+const blind = e => e && e.user_id !== state.user.id && e.together && state.members.some(m => m.id === e.user_id) && !myEntry(e);
+const STATUS = { watching: 'Assistindo', done: 'Terminei', dropped: 'Larguei' };
+const progressText = pr => !pr ? '' : pr.status === 'done' ? 'Terminou' : pr.status === 'dropped' ? `Largou na T${pr.season}` : `T${pr.season || 1} · E${pr.episode || 1}`;
+const seasonKeys = e => Object.keys(e?.season_ratings || {}).map(Number).sort((a, b) => a - b);
+const LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
+function miniEvo(e) {
+  const ks = seasonKeys(e); if (ks.length < 2) return '';
+  return `<span class="mini-evo" aria-label="Notas por temporada">${ks.map(k => `<i style="height:${Math.max(8, e.season_ratings[k] * 10)}%" title="T${k}: ${fmt(e.season_ratings[k])}"></i>`).join('')}</span>`;
+}
+function evolution(t, seasonList = []) {
+  const ppl = [me(), partner()].filter(Boolean);
+  const rows = ppl.map(p => ({ p, e: state.entries.find(e => e.user_id === p.id && key(e) === key(t)) })).filter(x => x.e && !blind(x.e) && seasonKeys(x.e).length);
+  if (!rows.length) return '';
+  const ns = [...new Set(rows.flatMap(x => seasonKeys(x.e)).concat(seasonList.map(x => x.n)))].sort((a, b) => a - b);
+  return `<div class="evo"><p class="evo-title">Evolução da série</p>
+    <div class="evo-grid">${ns.map(n => `<div class="evo-col"><div class="evo-bars">${rows.map(({ p, e }) => { const r = e.season_ratings[n]; return `<span class="evo-bar" style="--h:${r == null ? 0 : r * 10}%;--c:${esc(p.color)}"><em>${r == null ? '' : fmt(r)}</em></span>`; }).join('')}</div><small>T${n}</small></div>`).join('')}</div>
+    <div class="evo-who">${rows.map(({ p, e }) => `<span><i style="background:${esc(p.color)}"></i>${esc(first(p))}${e.progress ? ' · ' + esc(progressText(e.progress)) : ''}</span>`).join('')}</div></div>`;
+}
 const first = p => (p?.display_name || 'Alguém').split(' ')[0];
 const initial = p => first(p).slice(0, 1).toUpperCase();
 const fmt = r => r == null ? '–' : (Math.round(r * 10) / 10).toString().replace('.', ',');
@@ -103,8 +124,9 @@ async function titleSheet(t) {
       <div class="meta"><h2>${esc(d.title)}</h2>
         <p class="muted">${[d.year, d.runtime ? d.runtime + ' min' : '', d.seasons ? d.seasons + ' temporadas' : ''].filter(Boolean).map(esc).join(' · ')}</p>
         ${d.genres?.length ? `<p class="small muted">${d.genres.map(esc).join(', ')}</p>` : ''}
-        ${others.map(e => `<div class="row" style="display:flex;gap:8px;align-items:center">${score(e.rating)}<span class="small"><b>${esc(first(person(e.user_id)))}</b></span></div>`).join('')}
+        ${others.map(e => `<div class="row" style="display:flex;gap:8px;align-items:center">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="small"><b>${esc(first(person(e.user_id)))}</b>${blind(e) ? ' · às cegas' : e.progress ? ' · ' + esc(progressText(e.progress)) : ''}</span></div>`).join('')}
       </div>
+      ${d.media_type === 'tv' ? `<div class="overview">${evolution(d, d.season_list)}</div>` : ''}
       ${d.overview ? `<p class="overview">${esc(d.overview)}</p>` : ''}
       ${d.providers?.length ? `<div class="overview"><p class="small muted" style="margin-bottom:6px">Onde ver no Brasil</p><div class="providers">${d.providers.map(p => `<span>${esc(p)}</span>`).join('')}</div></div>` : ''}
     </div>
@@ -114,8 +136,9 @@ async function titleSheet(t) {
     </div>`;
   };
   let d = t;
+  const others = () => state.entries.filter(e => key(e) === k);
   const mount = s => {
-    $('#b-log', s).onclick = () => logSheet(d, mine());
+    $('#b-log', s).onclick = () => logSheet(d, mine(), others().some(e => e.together && e.user_id !== state.user.id) ? 'together' : undefined);
     const want = $('#b-want', s); if (want) want.onclick = async () => { want.disabled = true; try { await watch.add(d, 2); toast('Foi para a lista de vocês'); closeSheet(); } catch (e) { fail(e); want.disabled = false; } };
     const list = $('#b-list', s); if (list) list.onclick = () => watchSheet(state.watch.find(x => key(x) === k));
   };
@@ -154,25 +177,57 @@ const tagsHTML = `<div class="f" style="display:grid;gap:6px"><span style="font-
 function logSheet(t, entry, after) {
   const k = key(t);
   const w = state.watch.find(x => key(x) === k);
+  const tv = t.media_type === 'tv';
+  const p = partner();
+  const pr = entry?.progress || { season: 1, episode: 1, status: 'watching' };
   openSheet(`${head(entry ? 'Minha opinião' : 'Já vi')}
     <p class="muted" style="margin:-6px 0 14px">${esc(t.title)}${t.year ? ' · ' + t.year : ''}</p>
     <form class="form" id="f-log">
+      ${tv ? `<div class="f" style="display:grid;gap:8px"><span style="font-weight:600;font-size:15px">Onde você está</span>
+        <div class="seg" style="grid-template-columns:repeat(3,1fr)" id="pr-st">${Object.entries(STATUS).map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${pr.status === v}">${l}</button>`).join('')}</div>
+        <div class="pr-row"><label>Temporada<select id="pr-s"></select></label><label>Episódio<input type="number" id="pr-e" min="1" max="99" inputmode="numeric" value="${esc(pr.episode || 1)}"></label></div></div>
+        <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Nota por temporada</span><div id="seasons" class="seasons"><p class="muted small">Carregando temporadas…</p></div></div>` : ''}
+      ${tv ? '<p style="font-weight:600;font-size:15px;margin-bottom:-8px">Nota geral da série</p>' : ''}
       ${rateHTML}
       <label class="f">Comentário<textarea id="comment" placeholder="O que você achou? Sem filtro.">${esc(entry?.comment || '')}</textarea></label>
       ${tagsHTML}
       <label class="switch"><span>Vimos juntos</span><input type="checkbox" id="together" ${entry?.together || after === 'together' ? 'checked' : ''}></label>
+      <label class="switch"><span>Só pra mim<small>${p ? esc(first(p)) + ' e seus amigos não veem' : 'seus amigos não veem'}</small></span><input type="checkbox" id="private" ${entry?.private ? 'checked' : ''}></label>
       <label class="f">Quando<input type="date" id="watched" value="${esc(entry?.watched_on || localToday())}"></label>
       <button class="btn block" id="save">Salvar</button>
       ${entry ? '<button type="button" class="btn danger" id="del">Apagar meu registro</button>' : ''}
     </form>`, s => {
     const rate = rateSlider(s, entry?.rating), tags = tagEditor(s, entry?.tags || []);
+    let overallTouched = entry?.rating != null;
+    $('#rating', s).addEventListener('input', () => { overallTouched = true; });
+    const sr = { ...(entry?.season_ratings || {}) };
+    let status = pr.status;
+    if (tv) {
+      $('#pr-st', s).onclick = e => { const b = e.target.closest('[data-st]'); if (!b) return; status = b.dataset.st; $$('#pr-st button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+      const fill = list => {
+        const n = Math.max(list.length, ...seasonKeys(entry), 1);
+        $('#pr-s', s).innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${i + 1 === (pr.season || 1) ? 'selected' : ''}>${i + 1}</option>`).join('');
+        $('#seasons', s).innerHTML = Array.from({ length: n }, (_, i) => i + 1).map(n => `<div class="srow"><span>T${n}${list[n - 1]?.year ? `<small>${list[n - 1].year}</small>` : ''}</span>
+          <input type="range" min="0" max="10" step="0.5" data-s="${n}" value="${sr[n] ?? 7}" class="${sr[n] == null ? 'unset' : ''}" aria-label="Nota da temporada ${n}">
+          <b>${sr[n] == null ? '–' : fmt(sr[n])}</b><button type="button" class="sx" data-x="${n}" aria-label="Tirar nota da temporada ${n}">×</button></div>`).join('');
+      };
+      const syncOverall = () => { const v = Object.values(sr); if (!overallTouched && v.length) { const r = $('#rating', s); r.value = Math.round(avg(v) * 2) / 2; r.dispatchEvent(new Event('input')); overallTouched = false; } };
+      $('#seasons', s).addEventListener('input', e => { const r = e.target.closest('[data-s]'); if (!r) return; sr[r.dataset.s] = +r.value; r.classList.remove('unset'); r.nextElementSibling.textContent = fmt(+r.value); r.style.setProperty('--p', r.value * 10 + '%'); syncOverall(); });
+      $('#seasons', s).addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; delete sr[x.dataset.x]; const r = x.parentElement.querySelector('input'); r.classList.add('unset'); x.previousElementSibling.textContent = '–'; syncOverall(); });
+      (t.season_list ? Promise.resolve(t) : movies.details('tv', t.tmdb_id)).then(d => fill(d.season_list || [])).catch(() => fill([]));
+    }
     $('#f-log', s).onsubmit = async e => {
       e.preventDefault(); const b = $('#save', s); b.disabled = true;
       const together = $('#together', s).checked;
+      const partnerEntry = state.entries.find(x => p && x.user_id === p.id && key(x) === k);
+      const wasBlind = !entry && together && partnerEntry && !partnerEntry.private;
+      const f = { rating: rate(), comment: $('#comment', s).value.trim(), tags: tags(), together, private: $('#private', s).checked, watched_on: $('#watched', s).value || localToday() };
+      if (tv) Object.assign(f, { season_ratings: sr, progress: { season: +$('#pr-s', s).value || 1, episode: +$('#pr-e', s).value || 1, status } });
       try {
-        await entries.save(t, { rating: rate(), comment: $('#comment', s).value.trim(), tags: tags(), together, watched_on: $('#watched', s).value || localToday() });
-        if (w && together) await watch.remove(w.id);
-        toast(together ? 'Salvo. Já aparece na Sessão Compartida.' : 'Salvo no seu diário.');
+        await entries.save(t, f);
+        if (w && together && (!tv || status === 'done')) await watch.remove(w.id);
+        if (wasBlind) return revealSheet(t);
+        toast(f.private ? 'Salvo só pra você.' : together ? 'Salvo. Já aparece na aba de vocês.' : 'Salvo no seu diário.');
         closeSheet();
       } catch (err) { fail(err); b.disabled = false; }
     };
@@ -180,8 +235,31 @@ function logSheet(t, entry, after) {
   });
 }
 
+/* ---------------- Revelar notas às cegas ---------------- */
+function revealSheet(t) {
+  const a = myEntry(t), p = partner(), b = state.entries.find(e => e.user_id === p?.id && key(e) === key(t));
+  if (!a || !b) return closeSheet();
+  const d = Math.abs((a.rating ?? 0) - (b.rating ?? 0));
+  const verdict = d <= 1 ? 'Neurônios compartidos!' : d <= 2.5 ? 'Quase na mesma página.' : 'Eita, vocês discordaram.';
+  openSheet(`${head('Revelado!')}
+    <div class="reveal">${[[me(), a], [p, b]].map(([m, e], i) => `<div class="rcard" style="--i:${i};--c:${esc(m.color)}"><small>${esc(first(m))}</small><b>${fmt(e.rating)}</b><p>${esc(e.comment || 'sem comentário')}</p></div>`).join('')}</div>
+    <h2 style="text-align:center;margin:18px 0 6px">${verdict}</h2>
+    <p class="muted" style="text-align:center;margin-bottom:16px">${esc(t.title)}</p>
+    <div class="btns"><button class="btn" id="rv-c">Dar a nota do casal</button><button class="btn ghost" data-close>Depois</button></div>`, s => {
+    if (d <= 1) setTimeout(confetti, 500);
+    $('#rv-c', s).onclick = () => coupleSheet(t);
+  });
+}
+
 /* ---------------- Opinião do casal ---------------- */
 function coupleSheet(item) {
+  if (!myEntry(item) && state.entries.some(e => blind(e) && key(e) === key(item))) {
+    const p = partner();
+    return openSheet(`${head('Nota às cegas')}
+      <div class="empty-state" style="box-shadow:none"><span class="blind-q">?</span><h2>${esc(first(p))} já deu nota</h2>
+      <p>A nota fica escondida até você dar a sua, para um não influenciar o outro. Depois vocês revelam juntos.</p>
+      <button class="btn block" id="bl-go">Dar minha nota</button></div>`, s => { $('#bl-go', s).onclick = () => logSheet(item, null, 'together'); });
+  }
   const sr = state.shared.find(x => key(x) === key(item));
   const ents = state.members.map(m => ({ m, e: state.entries.find(e => e.user_id === m.id && key(e) === key(item)) }));
   openSheet(`${head('Opinião do casal')}
@@ -270,7 +348,9 @@ function meSheet() {
     ${state.members.length < 2 ? `<div style="margin-top:20px;display:grid;gap:8px"><p style="font-weight:600">Código para a outra pessoa entrar</p><div class="code">${esc(state.couple.invite_code)}</div><p class="muted small">A outra pessoa cria a conta no Tutscine e escolhe “Tenho um código”.</p></div>` : ''}
     ${demo ? `<div style="margin-top:20px;display:grid;gap:10px"><p class="muted small">Prévia com dados de exemplo, salvos só neste aparelho.</p>
       <button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button><button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
-    : '<button class="btn danger block" id="out" style="margin-top:14px">Sair</button>'}`, s => {
+    : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
+    ${state.members.length ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
+    $('#leave', s)?.addEventListener('click', leaveSheet);
     let color = m.color;
     $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
     $('#f-me', s).onsubmit = async e => {
@@ -282,12 +362,65 @@ function meSheet() {
   });
 }
 
+/* ---------------- Avisos ---------------- */
+const seenKey = () => 'tutscine-seen-' + state.user?.id;
+const lastSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch { return 0; } };
+const MODE_NAME = { kickinho: 'Modo Kickinho', cafezinho: 'Modo Cafezinho', pendulo: 'Modo Pêndulo' };
+function activityText(a) {
+  const who = first(person(a.actor)); const t = a.payload?.title;
+  switch (a.kind) {
+    case 'entry': return `${who} registrou ${t}`;
+    case 'watch': return `${who} pôs ${t} na lista`;
+    case 'round': return `${who} começou uma rodada no ${MODE_NAME[a.payload?.mode] || 'O que ver?'}. Vem votar!`;
+    case 'match': return `Deu match: ${t}`;
+    case 'shared': return `${who} deu a nota do casal para ${t}`;
+    case 'voted': return `${who} terminou de votar na rodada`;
+    default: return `${who} mexeu no Tutscine`;
+  }
+}
+const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 6e4); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
+const feed = () => state.activity.filter(a => a.actor !== state.user.id);
+function renderBell() { const n = feed().filter(a => new Date(a.created_at) > lastSeen()).length; const d = $('#bell-dot'); d.hidden = !n; d.textContent = n > 9 ? '9+' : n; }
+function activitySheet() {
+  try { localStorage.setItem(seenKey(), Date.now()); } catch { }
+  renderBell();
+  const list = feed();
+  const canPush = !demo && VAPID_PUBLIC_KEY && push.supported();
+  openSheet(`${head('Avisos')}
+    ${list.length ? `<div class="feed">${list.map((a, i) => `<button class="feed-item" style="--i:${i}" data-kind="${esc(a.kind)}"><span class="face sm" style="background:${esc(person(a.actor)?.color || '#0abab5')}">${esc(initial(person(a.actor)))}</span><span>${esc(activityText(a))}<small>${ago(a.created_at)}</small></span></button>`).join('')}</div>`
+    : '<p class="muted">Nada novo por aqui. Quando a outra pessoa registrar um filme, mexer na lista ou começar uma rodada, aparece aqui.</p>'}
+    <div class="push-box">${canPush ? '<button class="btn dark block" id="push-on">Receber avisos no celular</button><p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'
+      : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : 'Notificações no celular ainda não configuradas.'}</p>`}</div>`, s => {
+    $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', entry: '#/amigos' }[b.dataset.kind] || '#/'); });
+    const pb = $('#push-on', s); if (pb) pb.onclick = async () => { try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste celular.'); pb.remove(); } catch (e) { toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); } };
+  });
+}
+activityHooks.add(a => { toast(activityText(a)); renderBell(); });
+
+/* ---------------- Sair do casal ---------------- */
+function leaveSheet() {
+  const p = partner();
+  openSheet(`${head('Desconectar do casal')}
+    <p>Se você desconectar${p ? ' de ' + esc(first(p)) : ''}:</p>
+    <ul class="leave-list"><li><b>Seu diário vai com você:</b> notas, comentários e tags continuam na sua conta.</li>
+      <li><b>O que é do casal fica:</b> a lista, a opinião do casal e as rodadas ficam com ${p ? esc(first(p)) : 'a outra pessoa'}.</li>
+      <li>Vocês deixam de ver o diário um do outro. Dá para voltar com um código novo.</li></ul>
+    <button class="btn ghost block" id="lv-copy">Copiar meus dados (backup)</button>
+    <button class="btn danger block" id="lv-go" style="margin-top:8px">Desconectar</button>`, s => {
+    $('#lv-copy', s).onclick = async () => { const data = await entries.mine(); try { await navigator.clipboard.writeText(JSON.stringify({ app: 'Tutscine', exportado_em: new Date().toISOString(), diario: data }, null, 2)); toast(`Copiado: ${data.length} registros`); } catch { toast('Não consegui copiar.'); } };
+    $('#lv-go', s).onclick = async e => {
+      const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toque de novo para desconectar'; return; }
+      try { await couples.leave(); closeSheet(); state.couple = null; if (demo) coupleSetup(); else await enter(); toast('Desconectado. Seu diário continua com você.'); } catch (err) { fail(err); }
+    };
+  });
+}
+
 /* ---------------- Telas ---------------- */
 function personView(id) {
   const p = person(id) || me();
   const mine = p.id === state.user.id;
   const list = state.entries.filter(e => e.user_id === p.id);
-  const rated = list.map(e => e.rating).filter(r => r != null);
+  const rated = list.filter(e => !blind(e)).map(e => e.rating).filter(r => r != null);
   const tagCount = {}; list.flatMap(e => e.tags).forEach(t => tagCount[t] = (tagCount[t] || 0) + 1);
   const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const f = filters[p.id] || 'todos';
@@ -300,30 +433,43 @@ function personView(id) {
     </section>
     ${list.length ? `<div class="chips" data-filter="${esc(p.id)}">${[['todos', 'Todos'], ['movie', 'Filmes'], ['tv', 'Séries'], ...tags.slice(0, 8).map(t => [t, '#' + t])].map(([v, l]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${f === v}">${esc(l)}</button>`).join('')}</div>
     <div class="list">${shown.map((e, i) => `<button class="card" style="--i:${i}" data-entry="${esc(e.id)}">${poster(e, 'w185')}<div class="body">
-      <h3>${esc(e.title)}</h3><div class="row">${score(e.rating)}<span class="muted small">${dateBR(e.watched_on)}</span>${e.together ? '<span class="together">juntos</span>' : ''}</div>
-      ${e.comment ? `<p class="comment">${esc(e.comment)}</p>` : ''}
+      <h3>${esc(e.title)}</h3><div class="row">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="muted small">${dateBR(e.watched_on)}</span>${e.together ? '<span class="together">juntos</span>' : ''}${e.private ? `<span class="lock">${LOCK} só pra mim</span>` : ''}</div>
+      ${e.media_type === 'tv' && (e.progress || seasonKeys(e).length) ? `<div class="row">${e.progress ? `<span class="prog">${esc(progressText(e.progress))}</span>` : ''}${blind(e) ? '' : miniEvo(e)}</div>` : ''}
+      ${blind(e) ? '<p class="comment">Nota às cegas: dê a sua para revelar.</p>' : e.comment ? `<p class="comment">${esc(e.comment)}</p>` : ''}
       ${e.tags.length ? `<div class="row">${e.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </div></button>`).join('')}</div>`
     : empty(mine ? 'Seu diário está vazio' : `${esc(first(p))} ainda não registrou nada`, mine ? 'Busque um filme ou série que você viu e dê a sua nota.' : 'Quando registrar, aparece aqui na hora.', mine ? 'Registrar o primeiro' : '')}`;
 }
 
-function friendsView() {
-  const fs = state.members.filter(m => m.id !== state.user.id);
+function friendCard(f, i, isPartner) {
   const mine = state.entries.filter(e => e.user_id === state.user.id);
-  return `<section class="hero">${reelArt()}<h1>Amigos</h1><p>Espie o diário de quem está com você no Tutscine: o que viu, as notas e os comentários.</p></section>
-    ${fs.length ? `<div class="list">${fs.map((f, i) => {
-      const theirs = state.entries.filter(e => e.user_id === f.id);
-      const both = theirs.map(e => [e, mine.find(x => key(x) === key(e))]).filter(([, m]) => m);
-      const diffs = both.filter(([a, b]) => a.rating != null && b.rating != null).map(([a, b]) => Math.abs(a.rating - b.rating));
-      const last = theirs[0];
-      return `<a class="friend" style="--i:${i}" href="#/u/${esc(f.id)}">
-        <div class="friend-top"><span class="face" style="background:${esc(f.color)}">${esc(initial(f))}</span><div><h2>${esc(first(f))}</h2><p class="muted small">${theirs.length} vistos · nota média ${fmt(avg(theirs.map(e => e.rating).filter(r => r != null)))}</p></div></div>
-        <div class="friend-stats"><div><b>${both.length}</b><small>vistos por vocês dois</small></div><div><b>${diffs.length ? Math.round(100 - avg(diffs) * 10) + '%' : '–'}</b><small>sintonia</small></div></div>
-        ${last ? `<div class="friend-last">${poster(last, 'w92')}<div><small class="muted">Viu por último</small><h3>${esc(last.title)}</h3>${score(last.rating)}</div></div>` : ''}
-        <span class="btn ghost block">Ver o diário d${f.display_name.trim().endsWith('a') ? 'a' : 'o'} ${esc(first(f))}</span>
-      </a>`;
-    }).join('')}</div>`
-    : `<div class="empty-state">${reelArt('')}<h2>Ninguém por aqui ainda</h2><p>Mande o código do casal para a outra pessoa entrar.</p><div class="code" style="width:100%">${esc(state.couple.invite_code)}</div></div>`}`;
+  const theirs = state.entries.filter(e => e.user_id === f.id);
+  const both = theirs.map(e => [e, mine.find(x => key(x) === key(e))]).filter(([, m]) => m);
+  const diffs = both.filter(([a, b]) => a.rating != null && b.rating != null).map(([a, b]) => Math.abs(a.rating - b.rating));
+  const last = theirs.find(e => !blind(e));
+  return `<a class="friend" style="--i:${i}" href="#/u/${esc(f.id)}">
+    <div class="friend-top"><span class="face" style="background:${esc(f.color)}">${esc(initial(f))}</span><div><h2>${esc(first(f))}</h2><p class="muted small">${isPartner ? 'Seu par · ' : ''}${theirs.length} vistos · nota média ${fmt(avg(theirs.filter(e => !blind(e)).map(e => e.rating).filter(r => r != null)))}</p></div></div>
+    <div class="friend-stats"><div><b>${both.length}</b><small>vistos por vocês dois</small></div><div><b>${diffs.length ? Math.round(100 - avg(diffs) * 10) + '%' : '–'}</b><small>sintonia</small></div></div>
+    ${last ? `<div class="friend-last">${poster(last, 'w92')}<div><small class="muted">Viu por último</small><h3>${esc(last.title)}</h3>${score(last.rating)}</div></div>` : ''}
+    <span class="btn ghost block">Ver o diário</span>
+  </a>`;
+}
+function friendsView() {
+  const p = partner();
+  const acc = state.friends.filter(f => f.status === 'accepted');
+  const inc = state.friends.filter(f => f.status === 'pending' && f.incoming);
+  const out = state.friends.filter(f => f.status === 'pending' && !f.incoming);
+  const code = demo ? demoCtl.myCode() : me().friend_code;
+  return `<section class="hero">${reelArt()}<h1>Amigos</h1><p>Espie o diário de quem você segue. O que estiver marcado "só pra mim" não aparece para ninguém.</p></section>
+    ${inc.length ? `<h2 class="sec">Pedidos de amizade</h2><div class="list">${inc.map(f => `<div class="req"><span class="face" style="background:${esc(f.color)}">${esc(initial(f))}</span><div><b>${esc(first(f))}</b><p class="muted small">quer ver seu diário e mostrar o dela</p></div><button class="btn" data-accept="${esc(f.id)}">Aceitar</button><button class="btn ghost" data-decline="${esc(f.id)}" aria-label="Recusar">×</button></div>`).join('')}</div>` : ''}
+    <div class="list" style="margin-top:12px">${[p ? friendCard(p, 0, true) : '', ...acc.map((f, i) => friendCard(f, i + 1))].join('')}</div>
+    ${out.length ? `<p class="muted small" style="margin-top:12px">Esperando aceitar: ${out.map(f => esc(first(f) || 'alguém')).join(', ')}</p>` : ''}
+    <div class="add-friend">
+      <h2>Adicionar amigo</h2>
+      <p class="muted">Troquem os códigos de amigo. Quando os dois adicionarem, um vê o diário do outro.</p>
+      <div class="mycode"><span>Seu código</span><b>${esc(code || '–')}</b><button class="btn ghost" data-act="copy-code">Copiar</button></div>
+      <form id="f-friend" class="pr-row"><label>Código do amigo<input type="text" id="fr-code" placeholder="Ex.: MARI42" autocapitalize="characters" autocomplete="off"></label><button class="btn dark">Adicionar</button></form>
+    </div>`;
 }
 
 function togetherItems() {
@@ -352,7 +498,7 @@ function togetherView() {
       const s = state.shared.find(x => key(x) === key(it));
       return `<button class="duo" style="--i:${i}" data-duo="${esc(key(it))}">${poster(it, 'w185')}<div class="body" style="display:grid;gap:6px;align-content:start">
         <h3>${esc(it.title)}</h3><span class="muted small">${dateBR(it.date)}</span>
-        <div class="people">${ms.map(m => { const e = state.entries.find(x => x.user_id === m.id && key(x) === key(it)); return `<div class="person"><small>${esc(first(m))}</small><b>${e ? fmt(e.rating) : '–'}</b></div>`; }).join('')}</div>
+        <div class="people">${ms.map(m => { const e = state.entries.find(x => x.user_id === m.id && key(x) === key(it)); return `<div class="person ${blind(e) ? 'is-blind' : ''}"><small>${esc(first(m))}</small><b>${blind(e) ? '?' : e ? fmt(e.rating) : '–'}</b>${blind(e) ? '<small>às cegas</small>' : !e && m.id === state.user.id ? '<small>falta você</small>' : e?.progress ? `<small>${esc(progressText(e.progress))}</small>` : ''}</div>`; }).join('')}</div>
         ${s ? `<div class="couple"><b>${fmt(s.rating)}</b><span>${esc(s.comment || 'nota do casal')}</span></div>` : '<div class="couple empty">Dar a nota do casal</div>'}
       </div></button>`;
     }).join('')}</div>`
@@ -494,6 +640,7 @@ function render() {
   if (voting) return;
   const r = route();
   renderTabs(r);
+  renderBell();
   const sig = JSON.stringify(r);
   const html = r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
   view.innerHTML = html;
@@ -510,7 +657,7 @@ function render() {
 view.addEventListener('click', async e => {
   const t = e.target;
   const entry = t.closest('[data-entry]');
-  if (entry) { const en = state.entries.find(x => x.id === entry.dataset.entry); return en.user_id === state.user.id ? logSheet(en, en) : titleSheet(en); }
+  if (entry) { const en = state.entries.find(x => x.id === entry.dataset.entry); return en.user_id === state.user.id ? logSheet(en, en) : blind(en) ? coupleSheet(en) : titleSheet(en); }
   const duo = t.closest('[data-duo]'); if (duo) return coupleSheet(togetherItems().find(x => key(x) === duo.dataset.duo));
   const w = t.closest('[data-watch]'); if (w) return watchSheet(state.watch.find(x => x.id === w.dataset.watch));
   const chip = t.closest('.chip'); if (chip) { filters[chip.parentElement.dataset.filter] = chip.dataset.v; return render(); }
@@ -529,7 +676,10 @@ view.addEventListener('click', async e => {
     } catch (err) { fail(err); }
     quiz = null; lastRoute = ''; return render();
   }
+  const acc = t.closest('[data-accept]'); if (acc) { await friends.accept(acc.dataset.accept).catch(fail); return toast('Agora vocês são amigos'); }
+  const dec = t.closest('[data-decline]'); if (dec) { await friends.remove(dec.dataset.decline).catch(fail); return; }
   const act = t.closest('[data-act]')?.dataset.act;
+  if (act === 'copy-code') { const c = demo ? demoCtl.myCode() : me().friend_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
   if (act === 'search') return searchSheet();
   if (act === 'again') { if (state.session) await decide.finish('closed', state.session.chosen).catch(fail); quiz = null; lastRoute = ''; return render(); }
   if (act === 'custom') return customSheet();
@@ -537,7 +687,15 @@ view.addEventListener('click', async e => {
   if (act === 'pick') { const m = matches(state.session, state.votes, state.members)[0]; await decide.finish('matched', m).catch(fail); toast('Pipoca na mão!'); }
   if (act === 'details') { const s = state.session; const c = s.chosen || matches(s, state.votes, state.members)[0]; return titleSheet(c); }
 });
+view.addEventListener('submit', async e => {
+  if (e.target.id !== 'f-friend') return;
+  e.preventDefault();
+  const code = $('#fr-code').value.trim(); if (!code) return;
+  try { const f = await friends.add(code); toast(f.status === 'accepted' || !f.status ? `Pronto! ${first(f)} está nos seus amigos.` : 'Pedido enviado'); }
+  catch (err) { toast(/invalid_code/.test(err.message) ? 'Código não encontrado.' : /self/.test(err.message) ? 'Esse é o seu código.' : 'Não deu certo. Tenta de novo?'); }
+});
 $('#btn-search').onclick = searchSheet;
+$('#btn-bell').onclick = activitySheet;
 $('#btn-me').onclick = meSheet;
 addEventListener('hashchange', () => { closeSheet(); render(); });
 

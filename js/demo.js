@@ -1,12 +1,13 @@
 // Modo prévia: imita o Supabase e o TMDB com dados de exemplo, guardados só neste aparelho.
 // Serve para ver o visual e o fluxo antes de criar as contas. Some sozinho quando o config.js é preenchido.
-import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies } from './api.js';
+import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity } from './api.js';
 
-const T = 'u-tulio', I = 'u-isadora';
-const KEY = 'tutscine-demo-v2';
+const T = 'u-tulio', I = 'u-isadora', L = 'u-lucas', M = 'u-marina';
+const KEY = 'tutscine-demo-v3';
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = (d = 0) => { const x = new Date(); x.setDate(x.getDate() - d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
+const SEASONS = { 21: 4, 22: 2, 23: 3, 24: 3, 25: 3, 26: 2 };
 // Catálogo de exemplo (sinopses curtas escritas para a prévia)
 const C = [
   [1, 'movie', 'Questão de Tempo', 2013, [10749, 18, 14], 123, 'Um rapaz descobre que pode voltar no tempo e usa isso para acertar no amor e na família.'],
@@ -38,12 +39,13 @@ const C = [
 ].map(([id, type, title, year, g, rt, ov]) => ({
   tmdb_id: id, media_type: type, title, original: '', year, poster_path: null, backdrop_path: null,
   overview: ov, genre_ids: g, vote: 7.5, runtime: rt,
+  ...(type === 'tv' ? { seasons: SEASONS[id], season_list: Array.from({ length: SEASONS[id] }, (_, n) => ({ n: n + 1, eps: [8, 10, 9, 10][n % 4], year: year + n })) } : {}),
 }));
 const byId = (type, id) => C.find(c => c.media_type === type && c.tmdb_id === id);
 const ref = (id, type = 'movie') => { const c = byId(type, id); return { tmdb_id: c.tmdb_id, media_type: c.media_type, title: c.title, poster_path: null, year: c.year }; };
 
 function seed(meName = 'Túlio', partnerName = 'Isadora', coupleName) {
-  const E = (user, id, rating, comment, tags, together, d, type) => ({ id: uid(), couple_id: 'c1', user_id: user, ...ref(id, type), rating, comment, tags, together, watched_on: today(d), created_at: new Date().toISOString() });
+  const E = (user, id, rating, comment, tags, together, d, type, extra = {}) => ({ id: uid(), user_id: user, ...ref(id, type), rating, comment, tags, together, private: false, season_ratings: {}, progress: null, watched_on: today(d), created_at: new Date().toISOString(), ...extra });
   return {
     couple: { id: 'c1', name: coupleName || `${meName} + ${partnerName}`, tagline: 'Neurônios compartidos, pipoca dividida.', color: '#0abab5', art: 'calangos', since: null, invite_code: 'T8TUTS', plan: 'free' },
     members: [{ id: T, display_name: meName, color: '#0abab5' }, { id: I, display_name: partnerName, color: '#e0913f' }],
@@ -58,7 +60,20 @@ function seed(meName = 'Túlio', partnerName = 'Isadora', coupleName) {
       E(T, 14, 10, 'Não sei, só sei que foi assim.', ['brasileiro', 'rever'], false, 60),
       E(I, 6, 7, 'A trilha é linda, o final me deixou com raiva.', ['trilha sonora'], false, 45),
       E(I, 3, 8.5, 'A Ansiedade sou eu.', ['fofo', 'neurônios compartidos'], false, 8),
-      E(T, 21, 8, 'Episódio 7 da primeira temporada é cinema.', ['tenso', 'comida'], false, 15, 'tv'),
+      E(T, 21, 8.5, 'Episódio 7 da primeira temporada é cinema.', ['tenso', 'comida'], false, 15, 'tv', { season_ratings: { 1: 9, 2: 9.5, 3: 7 }, progress: { season: 3, episode: 6, status: 'watching' } }),
+      E(I, 21, 8, 'A segunda temporada é a melhor coisa da TV.', ['comida'], false, 18, 'tv', { season_ratings: { 1: 7.5, 2: 9 }, progress: { season: 2, episode: 10, status: 'done' } }),
+      E(I, 16, 8.5, 'Adivinhei o culpado. Mentira, não adivinhei.', ['plot twist'], true, 1),
+      E(T, 13, 6, 'Esse eu vi sozinho, deixa quieto.', ['brasileiro'], false, 40, 'movie', { private: true }),
+      E(L, 20, 9, 'Assisti três vezes no cinema.', ['adrenalina'], false, 5),
+      E(L, 11, 10, 'Chorei com a estante.', ['chorei'], false, 50),
+      E(L, 9, 7, 'Divertido, mas esperava mais.', [], false, 70),
+      E(M, 25, 8, 'Guilty pleasure total.', ['romance bom'], false, 9, 'tv', { season_ratings: { 1: 8, 2: 7 }, progress: { season: 3, episode: 2, status: 'watching' } }),
+    ],
+    friends: [{ id: L, display_name: 'Lucas', color: '#7c6cf0', status: 'accepted', incoming: false }, { id: M, display_name: 'Marina', color: '#d9577a', status: 'pending', incoming: true }],
+    activity: [
+      { id: uid(), couple_id: 'c1', actor: I, kind: 'entry', payload: { title: 'Entre Facas e Segredos', rating: 8.5 }, created_at: new Date(Date.now() - 3600e3).toISOString() },
+      { id: uid(), couple_id: 'c1', actor: I, kind: 'watch', payload: { title: 'Como Eu Era Antes de Você' }, created_at: new Date(Date.now() - 26 * 3600e3).toISOString() },
+      { id: uid(), couple_id: 'c1', actor: I, kind: 'shared', payload: { title: 'Questão de Tempo', rating: 10 }, created_at: new Date(Date.now() - 3 * 864e5).toISOString() },
     ],
     shared: [
       { id: uid(), couple_id: 'c1', ...ref(1), rating: 10, comment: 'O nosso filme. Vamos rever todo ano.', tags: ['nosso filme', 'chorei'], watched_on: today(3) },
@@ -70,7 +85,7 @@ function seed(meName = 'Túlio', partnerName = 'Isadora', coupleName) {
     ].map(([id, type, by, note], n) => { const c = byId(type, id); return { id: 'w' + id, couple_id: 'c1', ...ref(id, type), runtime: c.runtime, genre_ids: c.genre_ids, note, suggested_by: by, created_at: new Date(Date.now() - n * 864e5).toISOString() }; }),
     interest: [['w12', T, 2], ['w12', I, 3], ['w5', T, 3], ['w5', I, 2], ['w23', T, 3], ['w23', I, 1], ['w16', I, 3], ['w16', T, 2], ['w7', T, 3], ['w24', I, 3], ['w24', T, 2], ['w11', T, 3], ['w11', I, 2], ['w19', I, 3]]
       .map(([watch_id, user_id, level]) => ({ watch_id, couple_id: 'c1', user_id, level })),
-    session: null, votes: [], me: T, onboarded: true,
+    session: null, votes: [], me: T, onboarded: true, seen: 0,
   };
 }
 
@@ -80,7 +95,10 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {
 function sync() {
   save();
   state.user = { id: db.me, email: 'previa@tutscine' };
-  Object.assign(state, { couple: db.couple, members: db.members, entries: [...db.entries].sort((a, b) => b.watched_on.localeCompare(a.watched_on)), shared: db.shared, watch: db.watch, interest: db.interest, session: db.session, votes: db.votes });
+  // Imita as regras do banco: vejo o meu, o do par e o dos amigos aceitos, menos o "só pra mim"
+  const fr = (db.friends || []).filter(f => f.status === 'accepted').map(f => f.id);
+  const visible = e => e.user_id === db.me || (!e.private && ((db.members || []).some(m => m.id === e.user_id) || fr.includes(e.user_id)));
+  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => b.watched_on.localeCompare(a.watched_on)), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [] });
   emit();
 }
 const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));
@@ -102,11 +120,29 @@ export function installDemo() {
   entries.save = async (t, f) => {
     await wait();
     const i = db.entries.findIndex(e => e.user_id === db.me && e.media_type === t.media_type && e.tmdb_id === t.tmdb_id);
-    const row = { ...(db.entries[i] || { id: uid(), couple_id: 'c1', user_id: db.me, created_at: new Date().toISOString() }), tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, ...f };
+    const row = { ...(db.entries[i] || { id: uid(), user_id: db.me, private: false, season_ratings: {}, progress: null, created_at: new Date().toISOString() }), tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, ...f };
     if (i >= 0) db.entries[i] = row; else db.entries.push(row);
     sync();
   };
   entries.remove = async id => { db.entries = db.entries.filter(e => e.id !== id); sync(); };
+  entries.mine = async () => db.entries.filter(e => e.user_id === db.me);
+
+  friends.add = async code => {
+    await wait(300);
+    if (!code.trim()) throw new Error('invalid_code');
+    const m = db.friends.find(f => f.incoming && f.status === 'pending' && code.toUpperCase().includes('MARI'));
+    if (m) { m.status = 'accepted'; sync(); return m; }
+    const f = { id: 'u-' + uid(), display_name: 'Rafa', color: '#3f9b5a', status: 'accepted', incoming: false };
+    db.friends.push(f);
+    db.entries.push({ id: uid(), user_id: f.id, ...ref(6), rating: 9, comment: 'Saí cantando.', tags: ['trilha sonora'], together: false, private: false, season_ratings: {}, progress: null, watched_on: today(4), created_at: new Date().toISOString() });
+    sync(); return f;
+  };
+  friends.accept = async id => { const f = db.friends.find(x => x.id === id); if (f) f.status = 'accepted'; sync(); };
+  friends.remove = async id => { db.friends = db.friends.filter(f => f.id !== id); sync(); };
+  couples.leave = async () => {
+    db = { onboarded: false, step: 'couple', myName: db.members.find(m => m.id === db.me)?.display_name, keep: db.entries.filter(e => e.user_id === db.me).map(e => ({ ...e, together: false })) };
+    save();
+  };
 
   shared.save = async (t, f) => {
     await wait();
@@ -138,6 +174,10 @@ export function installDemo() {
       if (!db.session || db.session.id !== s) return;
       db.votes.push({ session_id: s, couple_id: 'c1', user_id: p, item_key: `${c.media_type}:${c.tmdb_id}`, vote: n % 3 !== 1 });
       sync();
+      if (n === candidates.length - 1) {
+        const a = { id: uid(), couple_id: 'c1', actor: p, kind: 'voted', payload: {}, created_at: new Date().toISOString() };
+        db.activity.unshift(a); sync(); pushActivity(a);
+      }
     }, 1500 + n * 900));
     sync();
     return db.session;
@@ -150,7 +190,7 @@ export function installDemo() {
   decide.finish = async (status, chosen) => { Object.assign(db.session, { status, chosen }); sync(); };
 
   movies.search = async q => { await wait(200); const s = q.toLowerCase(); return C.filter(c => c.title.toLowerCase().includes(s)); };
-  movies.details = async (type, id) => ({ ...byId(type, id), genres: [], seasons: type === 'tv' ? 3 : null, providers: ['Netflix', 'Prime Video', 'Max', 'Disney+'].filter((_, n) => (id + n) % 3 === 0) });
+  movies.details = async (type, id) => ({ ...byId(type, id), genres: [], providers: ['Netflix', 'Prime Video', 'Max', 'Disney+'].filter((_, n) => (id + n) % 3 === 0) });
   movies.discover = async (type, p) => {
     await wait(300);
     const g = (p.with_genres || '').split('|').filter(Boolean).map(Number);
@@ -165,8 +205,9 @@ export function installDemo() {
     stage: () => db.onboarded ? 'done' : db.step,
     signUp: name => { db.myName = name || 'Você'; db.step = 'couple'; save(); },
     createCouple: name => { db.coupleName = name; db.step = 'invite'; save(); return 'T8TUTS'; },
-    partnerJoins: name => { const d = seed(db.myName, name || 'Isadora', db.coupleName); db = d; sync(); },
-    joinCouple: () => { const d = seed(db.myName, 'Isadora'); d.members.reverse(); db = d; sync(); },
+    partnerJoins: name => { const keep = db.keep; const d = seed(db.myName, name || 'Isadora', db.coupleName); if (keep) d.entries = d.entries.filter(e => e.user_id !== T).concat(keep); db = d; sync(); },
+    joinCouple: () => { const keep = db.keep; const d = seed(db.myName, 'Isadora'); d.members.reverse(); if (keep) d.entries = d.entries.filter(e => e.user_id !== T).concat(keep); db = d; sync(); },
+    myCode: () => 'TUTS88',
     myName: () => db.myName,
     switchTo: () => { db.me = partner(); sync(); },
     reset: () => { localStorage.removeItem(KEY); location.reload(); },
