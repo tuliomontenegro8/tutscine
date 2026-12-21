@@ -650,7 +650,7 @@ function decideView() {
       <button class="btn ghost" data-act="quit">Cancelar</button></div>`;
   }
   if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<h1>Vamos assistir o quê?</h1>
-      <p>${solo() ? 'Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.' : 'Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.'}</p></section>
+      <p>${solo() ? `Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.` : `Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.`}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
       ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}`;
 
