@@ -1,6 +1,6 @@
 // Tutscine: interface
 import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img } from './api.js';
-import { QUESTIONS, buildCandidates, matches, key } from './decide.js';
+import { MODES, questionsFor, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -36,6 +36,12 @@ function poster(t, size) {
 const score = (r, label = '') => r == null ? `<span class="score none">sem nota</span>` : `<span class="score">${fmt(r)}<small>${label || '/10'}</small></span>`;
 
 const reelArt = (cls = 'reel') => `<svg class="${cls}" viewBox="0 0 120 200" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="8"><circle cx="60" cy="52" r="44"/><circle cx="60" cy="148" r="44"/></g><g fill="currentColor"><circle cx="60" cy="52" r="8"/><circle cx="60" cy="24" r="9"/><circle cx="60" cy="80" r="9"/><circle cx="32" cy="52" r="9"/><circle cx="88" cy="52" r="9"/><circle cx="60" cy="148" r="8"/><circle cx="60" cy="120" r="9"/><circle cx="60" cy="176" r="9"/><circle cx="32" cy="148" r="9"/><circle cx="88" cy="148" r="9"/></g></svg>`;
+
+const MODE_ART = {
+  kickinho: `<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M8 44c0-7 3-11 10-12l14-3 14-12c3-2 6-3 10-3h26c5 0 9 2 12 6l8 10 8 2c4 1 6 4 6 8v6c0 2-1 3-3 3H11c-2 0-3-1-3-3z" fill="currentColor"/><path d="M50 19h14v12H38zM68 19h16c3 0 5 1 7 3l6 9H68z" fill="var(--bg)" opacity=".85"/><rect x="104" y="36" width="8" height="4" rx="2" fill="var(--caramel)"/><circle cx="32" cy="50" r="10" fill="var(--ink)"/><circle cx="32" cy="50" r="4" fill="var(--bg)"/><circle cx="92" cy="50" r="10" fill="var(--ink)"/><circle cx="92" cy="50" r="4" fill="var(--bg)"/><path d="M0 30h10M2 38h8M4 22h8" stroke="var(--caramel)" stroke-width="3" stroke-linecap="round"/></svg>`,
+  cafezinho: `<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M30 24h52v14c0 12-10 22-22 22h-8c-12 0-22-10-22-22z" fill="currentColor"/><path d="M82 28h6a9 9 0 0 1 0 18h-8" fill="none" stroke="currentColor" stroke-width="6"/><rect x="22" y="58" width="68" height="5" rx="2.5" fill="var(--ink)"/><path d="M46 4c-4 5 4 8 0 14M58 2c-4 6 4 9 0 16M70 4c-4 5 4 8 0 14" fill="none" stroke="var(--caramel)" stroke-width="3.4" stroke-linecap="round"/></svg>`,
+  pendulo: `<svg viewBox="0 0 120 64" aria-hidden="true"><rect x="14" y="2" width="92" height="5" rx="2.5" fill="var(--ink)"/><g stroke="var(--ink)" stroke-width="1.6"><path d="M12 6 22 44"/><path d="M38 6v38M52 6v38M66 6v38M80 6v38"/></g><circle cx="22" cy="46" r="7" fill="var(--caramel)"/><circle cx="38" cy="50" r="7" fill="currentColor"/><circle cx="52" cy="50" r="7" fill="currentColor"/><circle cx="66" cy="50" r="7" fill="currentColor"/><circle cx="80" cy="50" r="7" fill="currentColor"/><rect x="10" y="60" width="100" height="4" rx="2" fill="var(--ink)"/></svg>`,
+};
 
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400); }
@@ -225,6 +231,28 @@ function watchSheet(w) {
   });
 }
 
+/* ---------------- Personalizar o casal ---------------- */
+const COUPLE_COLORS = ['#0abab5', '#e0913f', '#d9577a', '#7c6cf0', '#6b4430', '#3f9b5a'];
+function customSheet() {
+  const c = state.couple;
+  openSheet(`${head('Personalizar')}
+    <form class="form" id="f-cp">
+      <label class="f">Nome do casal<input type="text" id="cp-name" value="${esc(c.name)}" maxlength="40"></label>
+      <label class="f">Frase de vocês<input type="text" id="cp-tag" value="${esc(c.tagline || '')}" maxlength="80" placeholder="Ex.: neurônios compartidos, pipoca dividida"></label>
+      <label class="f">Juntos desde<input type="date" id="cp-since" value="${esc(c.since || '')}"></label>
+      <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Cor da aba</span>
+        <div style="display:flex;gap:10px;flex-wrap:wrap" id="cp-colors">${COUPLE_COLORS.map(x => `<button type="button" data-c="${x}" aria-label="Cor ${x}" aria-pressed="${x === (c.color || '#0abab5')}" class="swatch" style="background:${x}"></button>`).join('')}</div></div>
+      <button class="btn block">Salvar</button>
+    </form>`, s => {
+    let color = c.color || '#0abab5';
+    $('#cp-colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#cp-colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    $('#f-cp', s).onsubmit = async e => {
+      e.preventDefault();
+      try { await couples.update({ name: $('#cp-name', s).value.trim() || c.name, tagline: $('#cp-tag', s).value.trim(), since: $('#cp-since', s).value || null, color }); toast('Aba do casal atualizada'); closeSheet(); } catch (err) { fail(err); }
+    };
+  });
+}
+
 /* ---------------- Perfil e casal ---------------- */
 function meSheet() {
   const m = me();
@@ -232,19 +260,18 @@ function meSheet() {
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Sua cor</span>
-        <div style="display:flex;gap:10px;flex-wrap:wrap" id="colors">${COLORS.map(c => `<button type="button" data-c="${c}" aria-label="Cor ${c}" aria-pressed="${c === m.color}" style="width:44px;height:44px;border-radius:50%;border:${c === m.color ? '4px solid var(--ink)' : '0'};background:${c}"></button>`).join('')}</div></div>
-      <label class="f">Nome do casal<input type="text" id="c-name" value="${esc(state.couple.name)}"></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap" id="colors">${COLORS.map(c => `<button type="button" data-c="${c}" aria-label="Cor ${c}" aria-pressed="${c === m.color}" class="swatch" style="background:${c}"></button>`).join('')}</div></div>
       <button class="btn block" id="me-save">Salvar</button>
     </form>
-    ${state.members.length < 2 ? `<div style="margin-top:20px;display:grid;gap:8px"><p style="font-weight:600">Código para a outra pessoa entrar</p><div class="code">${esc(state.couple.invite_code)}</div><p class="muted small">Ela cria a conta no Tutscine e escolhe “Tenho um código”.</p></div>` : ''}
+    ${state.members.length < 2 ? `<div style="margin-top:20px;display:grid;gap:8px"><p style="font-weight:600">Código para a outra pessoa entrar</p><div class="code">${esc(state.couple.invite_code)}</div><p class="muted small">A outra pessoa cria a conta no Tutscine e escolhe “Tenho um código”.</p></div>` : ''}
     ${demo ? `<div style="margin-top:20px;display:grid;gap:10px"><p class="muted small">Prévia com dados de exemplo, salvos só neste aparelho.</p>
       <button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button><button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair</button>'}`, s => {
     let color = m.color;
-    $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => { x.style.border = x === b ? '4px solid var(--ink)' : '0'; x.setAttribute('aria-pressed', x === b); }); };
+    $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
     $('#f-me', s).onsubmit = async e => {
       e.preventDefault();
-      try { await profile.update({ display_name: $('#me-name', s).value.trim() || m.display_name, color }); const cn = $('#c-name', s).value.trim(); if (cn && cn !== state.couple.name) await couples.rename(cn); await refresh(); toast('Salvo'); closeSheet(); } catch (err) { fail(err); }
+      try { await profile.update({ display_name: $('#me-name', s).value.trim() || m.display_name, color }); await refresh(); toast('Salvo'); closeSheet(); } catch (err) { fail(err); }
     };
     if (demo) { $('#switch', s).onclick = () => { demoCtl.switchTo(); closeSheet(); go('#/u/' + state.user.id); toast('Agora você é ' + first(me())); }; $('#reset', s).onclick = demoCtl.reset; }
     else $('#out', s).onclick = () => auth.signOut().then(() => location.reload());
@@ -288,11 +315,15 @@ function togetherView() {
   const diffs = items.map(it => ms.map(m => state.entries.find(e => e.user_id === m.id && key(e) === key(it))?.rating)).filter(r => r.length === 2 && r.every(x => x != null)).map(([a, b]) => Math.abs(a - b));
   const sync = diffs.length ? Math.round(100 - avg(diffs) * 10) : null;
   const sr = state.shared.map(s => s.rating).filter(r => r != null);
-  return `<section class="hero tiffany">
+  const c = state.couple;
+  const days = c.since ? Math.floor((Date.now() - new Date(c.since + 'T12:00')) / 864e5) : null;
+  return `<section class="hero couple-hero" style="--cc:${esc(c.color || '#0abab5')}">
       ${reelArt()}
-      <h1>Sessão Compartida</h1>
-      <p>O que vocês viram juntos: a nota de cada um lado a lado e a opinião do casal.</p>
-      <div class="stats"><div><b>${items.length}</b><small>vistos juntos</small></div><div><b>${fmt(avg(sr))}</b><small>nota do casal</small></div><div><b>${sync == null ? '–' : sync + '%'}</b><small>sintonia</small></div></div>
+      <p class="eyebrow">Sessão Compartida</p>
+      <h1>${esc(c.name)}</h1>
+      <p>${esc(c.tagline || 'O que vocês viram juntos: a nota de cada um lado a lado e a opinião do casal.')}</p>
+      <div class="stats"><div><b>${items.length}</b><small>vistos juntos</small></div><div><b>${fmt(avg(sr))}</b><small>nota do casal</small></div><div><b>${sync == null ? '–' : sync + '%'}</b><small>sintonia</small></div>${days != null && days >= 0 ? `<div><b>${days.toLocaleString('pt-BR')}</b><small>dias juntos</small></div>` : ''}</div>
+      <button class="btn ghost edit" data-act="custom">Personalizar</button>
     </section>
     ${items.length ? `<div class="list">${items.map((it, i) => {
       const s = state.shared.find(x => key(x) === key(it));
@@ -338,15 +369,17 @@ function decideView() {
   const ms = state.members;
   if (quiz) {
     if (quiz.step === 'loading') return `<div class="empty-state">${reelArt('')}<h2>Separando 8 opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
-    const q = QUESTIONS[quiz.step];
-    return `<div class="step"><div class="progress">${QUESTIONS.map((_, i) => `<i class="${i <= quiz.step ? 'on' : ''}"></i>`).join('')}</div>
+    const q = quiz.qs[quiz.step];
+    const md = MODES.find(m => m.id === quiz.mode);
+    return `<div class="step"><div class="progress">${quiz.qs.map((_, i) => `<i class="${i <= quiz.step ? 'on' : ''}"></i>`).join('')}</div>
+      <p class="muted small mode-line"><span class="mini-art">${MODE_ART[md.id]}</span>${esc(md.name)} · ${quiz.step + 1} de ${quiz.qs.length}</p>
       <h1>${esc(q.title)}</h1>
       <div class="options">${q.options.map((o, i) => `<button class="option" style="--i:${i}" data-ans="${o.v}"><b>${esc(o.label)}</b><small>${esc(o.hint)}</small></button>`).join('')}</div>
       <button class="btn ghost" data-act="quit">Cancelar</button></div>`;
   }
   if (!s || s.status === 'closed') return `<section class="hero tiffany">${reelArt()}<h1>Vamos assistir o quê?</h1>
-      <p>Quatro perguntas rápidas, 8 opções na mesa. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.</p></section>
-      <button class="btn block dark" data-act="start" style="min-height:58px;font-size:18px">Começar rodada</button>
+      <p>Escolham o modo, respondam as perguntas e recebam até 8 opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.</p></section>
+      <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
       ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Dá para jogar sozinho, mas o match precisa dos dois no casal.</p>' : ''}`;
 
   const m = matches(s, state.votes, ms);
@@ -424,7 +457,7 @@ function renderTabs(r) {
   const cur = r.name === 'person' ? 'u/' + r.id : r.name;
   $('#tabs').innerHTML = people.map(p => `<a href="#/u/${esc(p.id)}" aria-current="${cur === 'u/' + p.id ? 'page' : 'false'}"><i class="dot" style="background:${esc(p.color)}">${esc(initial(p))}</i><span>${esc(first(p))}</span></a>`).join('')
     + (people.length < 2 ? `<a href="#/" data-act="invite" aria-current="false"><i class="dot" style="background:#5a4337;color:#f5ebe0">+</i><span>Convidar</span></a>` : '')
-    + `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>Compartida</span></a>`
+    + `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>${people.length > 1 ? esc(people.map(initial).join(' + ')) : 'Compartida'}</span></a>`
     + `<a href="#/lista" aria-current="${cur === 'lista' ? 'page' : 'false'}">${ICON.lista}<span>Lista</span></a>`
     + `<a href="#/decidir" aria-current="${cur === 'decidir' ? 'page' : 'false'}">${ICON.decidir}<span>O que ver?</span></a>`;
   const m = me(); const b = $('#btn-me'); b.textContent = initial(m); b.style.background = m.color;
@@ -457,10 +490,12 @@ view.addEventListener('click', async e => {
   const w = t.closest('[data-watch]'); if (w) return watchSheet(state.watch.find(x => x.id === w.dataset.watch));
   const chip = t.closest('.chip'); if (chip) { filters[chip.parentElement.dataset.filter] = chip.dataset.v; return render(); }
   const vote = t.closest('[data-vote]'); if (vote) return castVote(vote.dataset.vote === '1');
+  const mode = t.closest('[data-mode]');
+  if (mode) { quiz = { mode: mode.dataset.mode, qs: questionsFor(mode.dataset.mode), step: 0, answers: { mode: mode.dataset.mode } }; lastRoute = ''; return render(); }
   const ans = t.closest('[data-ans]');
   if (ans && quiz) {
-    quiz.answers[QUESTIONS[quiz.step].id] = ans.dataset.ans;
-    if (quiz.step < QUESTIONS.length - 1) { quiz.step++; lastRoute = ''; return render(); }
+    quiz.answers[quiz.qs[quiz.step].id] = ans.dataset.ans;
+    if (quiz.step < quiz.qs.length - 1) { quiz.step++; lastRoute = ''; return render(); }
     quiz.step = 'loading'; render();
     try {
       const cands = await buildCandidates(quiz.answers);
@@ -471,7 +506,8 @@ view.addEventListener('click', async e => {
   }
   const act = t.closest('[data-act]')?.dataset.act;
   if (act === 'search') return searchSheet();
-  if (act === 'start' || act === 'again') { if (act === 'again' && state.session) await decide.finish('closed', state.session.chosen).catch(fail); quiz = { step: 0, answers: {} }; lastRoute = ''; return render(); }
+  if (act === 'again') { if (state.session) await decide.finish('closed', state.session.chosen).catch(fail); quiz = null; lastRoute = ''; return render(); }
+  if (act === 'custom') return customSheet();
   if (act === 'quit') { quiz = null; return render(); }
   if (act === 'pick') { const m = matches(state.session, state.votes, state.members)[0]; await decide.finish('matched', m).catch(fail); toast('Pipoca na mão!'); }
   if (act === 'details') { const s = state.session; const c = s.chosen || matches(s, state.votes, state.members)[0]; return titleSheet(c); }
@@ -487,21 +523,25 @@ function setupWarning() {
   showApp(false);
   view.innerHTML = `<div class="welcome"><div class="setup-warning"><h2>Falta configurar</h2><p class="muted">Preencha o arquivo <b>js/config.js</b> com as chaves do Supabase e do TMDB.</p></div></div>`;
 }
-function welcome(mode = 'in', msg = '') {
+const stepsBar = n => `<div class="progress onb">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
+function welcome(mode = demo ? 'up' : 'in', msg = '') {
   showApp(false);
   view.innerHTML = `<div class="welcome">
     <div class="art">${reelArt('')}<h1 style="margin-top:18px">Tutscine</h1><p style="opacity:.8;margin-top:8px">O diário de filmes e séries de vocês dois.</p></div>
+    ${stepsBar(1)}
     <div class="seg"><button type="button" data-m="in" aria-pressed="${mode === 'in'}">Entrar</button><button type="button" data-m="up" aria-pressed="${mode === 'up'}">Criar conta</button></div>
     <form class="form" id="f-auth">
-      ${mode === 'up' ? '<label class="f">Seu nome<input type="text" id="a-name" autocomplete="given-name" required></label>' : ''}
+      ${mode === 'up' ? '<label class="f">Seu nome<input type="text" id="a-name" autocomplete="given-name" placeholder="Ex.: Túlio" required maxlength="30"></label>' : ''}
       <label class="f">E-mail<input type="email" id="a-email" autocomplete="email" required></label>
       <label class="f">Senha<input type="password" id="a-pass" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" minlength="6" required></label>
       ${msg ? `<p class="err">${esc(msg)}</p>` : ''}
-      <button class="btn block" id="a-go">${mode === 'up' ? 'Criar conta' : 'Entrar'}</button>
+      <button class="btn block" id="a-go">${mode === 'up' ? 'Criar minha conta' : 'Entrar'}</button>
+      ${demo ? '<p class="muted small">Prévia: nada é enviado para lugar nenhum, pode inventar o e-mail e a senha.</p>' : ''}
     </form></div>`;
   $('.seg', view).onclick = e => { const b = e.target.closest('[data-m]'); if (b) welcome(b.dataset.m); };
   $('#f-auth', view).onsubmit = async e => {
     e.preventDefault(); $('#a-go').disabled = true;
+    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim()); return coupleSetup(); }
     const email = $('#a-email').value.trim(), pass = $('#a-pass').value;
     try {
       const r = mode === 'up' ? await auth.signUp($('#a-name').value.trim(), email, pass) : await auth.signIn(email, pass);
@@ -512,17 +552,49 @@ function welcome(mode = 'in', msg = '') {
 }
 function coupleSetup(msg = '') {
   showApp(false);
+  const myName = demo ? demoCtl.myName() : first(me());
   view.innerHTML = `<div class="welcome">
-    <div class="art">${reelArt('')}<h1 style="margin-top:18px">Agora, o casal</h1><p style="opacity:.8;margin-top:8px">Um de vocês cria. O outro entra com o código.</p></div>
-    <form class="form" id="f-new"><label class="f">Nome do casal<input type="text" id="c-new" placeholder="Túlio + Isadora"></label><button class="btn block">Criar nosso casal</button></form>
-    <form class="form" id="f-join"><label class="f">Tenho um código<input type="text" id="c-code" placeholder="Ex.: T8TUTS" autocapitalize="characters" autocomplete="off"></label><button class="btn dark block">Entrar no casal</button></form>
+    <div class="art">${reelArt('')}<h1 style="margin-top:18px">Oi, ${esc(myName || 'você')}! Agora, a dupla.</h1><p style="opacity:.8;margin-top:8px">Um de vocês cria o casal e recebe um código. A outra pessoa cria a conta dela e entra com esse código.</p></div>
+    ${stepsBar(2)}
+    <form class="form" id="f-new"><label class="f">Nome da aba de vocês<input type="text" id="c-new" placeholder="${esc((myName || 'Túlio') + ' + Isadora')}" maxlength="40"></label><button class="btn block">Criar nosso casal</button></form>
+    <form class="form" id="f-join"><label class="f">Recebi um código<input type="text" id="c-code" placeholder="Ex.: T8TUTS" autocapitalize="characters" autocomplete="off"></label><button class="btn dark block">Entrar no casal</button></form>
     ${msg ? `<p class="err">${esc(msg)}</p>` : ''}</div>`;
-  $('#f-new').onsubmit = async e => { e.preventDefault(); try { await couples.create($('#c-new').value); await enter(); meSheet(); } catch (err) { coupleSetup(err.message); } };
+  $('#f-new').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('#c-new').value.trim();
+    if (demo) return invite(demoCtl.createCouple(name));
+    try { const c = await couples.create(name); invite(c.invite_code); } catch (err) { coupleSetup(err.message); }
+  };
   $('#f-join').onsubmit = async e => {
     e.preventDefault();
-    try { await couples.join($('#c-code').value); await enter(); }
+    if (demo) { demoCtl.joinCouple(); return connected(); }
+    try { await couples.join($('#c-code').value); connected(); }
     catch (err) { coupleSetup(/invalid_code/.test(err.message) ? 'Código não encontrado.' : /couple_full/.test(err.message) ? 'Esse casal já tem duas pessoas.' : err.message); }
   };
+}
+function invite(code) {
+  showApp(false);
+  view.innerHTML = `<div class="welcome">
+    ${stepsBar(3)}
+    <h1>Chame a outra pessoa</h1>
+    <p class="muted">Mande este código. Ela abre o Tutscine, cria a conta dela e escolhe “Recebi um código”. Na hora que ela entrar, a aba de vocês aparece para os dois.</p>
+    <div class="code">${esc(code)}</div>
+    <button class="btn ghost block" id="copy">Copiar código</button>
+    ${demo ? `<form class="form" id="f-sim" style="margin-top:6px"><p class="muted small">Na prévia, dá para simular a outra pessoa entrando.</p>
+      <label class="f">Nome dela<input type="text" id="sim-name" value="Isadora" maxlength="30"></label>
+      <button class="btn block">Simular: ela entrou com o código</button></form>`
+    : '<button class="btn block" id="go-in">Entrar no app</button>'}
+  </div>`;
+  $('#copy').onclick = () => navigator.clipboard?.writeText(code).then(() => toast('Código copiado'), () => toast('Copie à mão: ' + code));
+  if (demo) $('#f-sim').onsubmit = e => { e.preventDefault(); demoCtl.partnerJoins($('#sim-name').value.trim()); connected(); };
+  else $('#go-in').onclick = () => enter();
+}
+async function connected() {
+  const s = await auth.session();
+  await start(s);
+  go('#/juntos');
+  confetti();
+  setTimeout(() => toast(`Conectados! A aba ${state.couple.name} é de vocês.`), 400);
 }
 async function enter() {
   const c = await loadCouple();
@@ -540,12 +612,16 @@ async function start(session) {
 async function boot() {
   try {
     if (!configured && !demo) return setupWarning();
+    if (demo) {
+      const st = demoCtl.stage();
+      if (st === 'account') welcome('up'); else if (st === 'couple') coupleSetup(); else if (st === 'invite') invite('T8TUTS'); else await start(await auth.session());
+      return;
+    }
     const s = await auth.session();
     if (s) await start(s); else welcome();
     if (!demo) auth.onChange(s2 => { if (!s2) welcome(); });
   } catch (e) { fail(e); welcome(); }
   finally { $('#splash').classList.add('out'); }
-  if (demo) setTimeout(() => toast('Prévia com dados de exemplo'), 900);
 }
 boot();
 

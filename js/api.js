@@ -91,6 +91,7 @@ export const couples = {
   create: name => sb.rpc('create_couple', { couple_name: name }).then(must),
   join: code => sb.rpc('join_couple', { code }).then(must),
   rename: name => sb.from('couples').update({ name }).eq('id', state.couple.id).then(must),
+  update: patch => sb.from('couples').update(patch).eq('id', state.couple.id).then(must).then(() => loadCouple()),
 };
 
 export const profile = {

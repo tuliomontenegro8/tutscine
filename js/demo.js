@@ -3,7 +3,7 @@
 import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies } from './api.js';
 
 const T = 'u-tulio', I = 'u-isadora';
-const KEY = 'tutscine-demo-v1';
+const KEY = 'tutscine-demo-v2';
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = (d = 0) => { const x = new Date(); x.setDate(x.getDate() - d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
@@ -42,11 +42,11 @@ const C = [
 const byId = (type, id) => C.find(c => c.media_type === type && c.tmdb_id === id);
 const ref = (id, type = 'movie') => { const c = byId(type, id); return { tmdb_id: c.tmdb_id, media_type: c.media_type, title: c.title, poster_path: null, year: c.year }; };
 
-function seed() {
+function seed(meName = 'Túlio', partnerName = 'Isadora', coupleName) {
   const E = (user, id, rating, comment, tags, together, d, type) => ({ id: uid(), couple_id: 'c1', user_id: user, ...ref(id, type), rating, comment, tags, together, watched_on: today(d), created_at: new Date().toISOString() });
   return {
-    couple: { id: 'c1', name: 'Túlio + Isadora', invite_code: 'T8TUTS', plan: 'free' },
-    members: [{ id: T, display_name: 'Túlio', color: '#0abab5' }, { id: I, display_name: 'Isadora', color: '#e0913f' }],
+    couple: { id: 'c1', name: coupleName || `${meName} + ${partnerName}`, tagline: 'Neurônios compartidos, pipoca dividida.', color: '#0abab5', since: null, invite_code: 'T8TUTS', plan: 'free' },
+    members: [{ id: T, display_name: meName, color: '#0abab5' }, { id: I, display_name: partnerName, color: '#e0913f' }],
     entries: [
       E(T, 1, 9.5, 'Chorei no final e não tenho vergonha. O pai e o filho na praia acabaram comigo.', ['chorei', 'romance bom'], true, 3),
       E(I, 1, 10, 'Meu filme favorito da vida. Assistiria toda semana.', ['obra-prima', 'chorei'], true, 3),
@@ -70,12 +70,12 @@ function seed() {
     ].map(([id, type, by, note], n) => { const c = byId(type, id); return { id: 'w' + id, couple_id: 'c1', ...ref(id, type), runtime: c.runtime, genre_ids: c.genre_ids, note, suggested_by: by, created_at: new Date(Date.now() - n * 864e5).toISOString() }; }),
     interest: [['w12', T, 2], ['w12', I, 3], ['w5', T, 3], ['w5', I, 2], ['w23', T, 3], ['w23', I, 1], ['w16', I, 3], ['w16', T, 2], ['w7', T, 3], ['w24', I, 3], ['w24', T, 2], ['w11', T, 3], ['w11', I, 2], ['w19', I, 3]]
       .map(([watch_id, user_id, level]) => ({ watch_id, couple_id: 'c1', user_id, level })),
-    session: null, votes: [], me: T,
+    session: null, votes: [], me: T, onboarded: true,
   };
 }
 
 let db;
-function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; } if (!db) db = seed(); }
+function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; } if (!db) db = { onboarded: false, step: 'account' }; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { } }
 function sync() {
   save();
@@ -96,6 +96,7 @@ export function installDemo() {
   auth.onChange = () => {};
 
   couples.rename = async name => { db.couple.name = name; sync(); };
+  couples.update = async p => { Object.assign(db.couple, p); sync(); };
   profile.update = async p => { Object.assign(db.members.find(m => m.id === db.me), p); sync(); };
 
   entries.save = async (t, f) => {
@@ -159,8 +160,14 @@ export function installDemo() {
   };
   movies.trending = async () => C.slice(0, 12);
 
-  // Só na prévia: trocar de pessoa para ver o app pelos olhos dela
+  // Só na prévia: criar conta e conectar o casal sem servidor
   return {
+    stage: () => db.onboarded ? 'done' : db.step,
+    signUp: name => { db.myName = name || 'Você'; db.step = 'couple'; save(); },
+    createCouple: name => { db.coupleName = name; db.step = 'invite'; save(); return 'T8TUTS'; },
+    partnerJoins: name => { const d = seed(db.myName, name || 'Isadora', db.coupleName); db = d; sync(); },
+    joinCouple: () => { const d = seed(db.myName, 'Isadora'); d.members.reverse(); db = d; sync(); },
+    myName: () => db.myName,
     switchTo: () => { db.me = partner(); sync(); },
     reset: () => { localStorage.removeItem(KEY); location.reload(); },
   };

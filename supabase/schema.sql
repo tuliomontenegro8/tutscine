@@ -24,6 +24,11 @@ create table if not exists public.couples (
   created_at timestamptz not null default now()
 );
 
+-- Personalização da aba do casal
+alter table public.couples add column if not exists tagline text not null default '';
+alter table public.couples add column if not exists color text not null default '#0abab5';
+alter table public.couples add column if not exists since date;
+
 create table if not exists public.couple_members (
   couple_id uuid not null references public.couples(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,

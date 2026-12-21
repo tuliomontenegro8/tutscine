@@ -277,7 +277,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 /* Entrada */
 .welcome { min-height: 100%; display: grid; align-content: center; gap: 22px; padding: calc(24px + var(--top)) 0 24px; max-width: 460px; margin: 0 auto; }
 .welcome .art { border-radius: 30px; background: var(--panel); padding: 26px 22px; color: #f5ebe0; position: relative; overflow: hidden; }
-.welcome .art svg { width: 100%; height: auto; display: block; }
+.welcome .art svg { width: 64px; height: auto; display: block; color: var(--tiffany); }
 .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 16px; background: var(--surface-2); }
 .seg button { border: 0; background: none; min-height: 44px; border-radius: 12px; font-weight: 700; }
 .seg button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow); }
@@ -300,3 +300,28 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
 }
+
+/* Aba do casal, modos e cadastro */
+.couple-hero { background: var(--cc, var(--tiffany)); color: var(--espresso); }
+.couple-hero .eyebrow { font-weight: 700; font-size: 14px; margin: 0 0 6px; opacity: .75; }
+.couple-hero .edit { margin-top: 16px; min-height: 42px; padding: 8px 16px; font-size: 15px; background: rgba(255, 255, 255, .35); color: inherit; }
+.swatch { width: 44px; height: 44px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ink); }
+.modes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.mode { display: grid; grid-template-columns: 110px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 14px; align-items: center; text-align: left;
+  padding: 16px; border-radius: var(--radius); border: 0; background: var(--surface); box-shadow: var(--shadow);
+  animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); transition: transform .2s var(--ease); }
+.mode:active { transform: scale(.97); }
+.mode .art { grid-row: 1 / 3; color: var(--tiffany); display: grid; place-items: center; }
+.mode .art svg { width: 100%; height: auto; }
+.mode b { font-size: 19px; align-self: end; }
+.mode small { color: var(--muted); font-size: 14px; align-self: start; }
+.mode[data-mode="kickinho"] .art svg { animation: drive 2.4s ease-in-out infinite; }
+.mode[data-mode="cafezinho"] .art path[stroke-linecap] { animation: steam 2.2s ease-in-out infinite; }
+.mode[data-mode="pendulo"] .art svg circle:first-of-type { transform-origin: 12px 6px; }
+.mode-line { display: flex; align-items: center; gap: 8px; margin: 0; }
+.mini-art { width: 40px; color: var(--tiffany); display: inline-flex; }
+.mini-art svg { width: 100%; height: auto; }
+.progress.onb { max-width: 200px; }
+@keyframes drive { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+@keyframes steam { 0%, 100% { opacity: .4; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-2px); } }
