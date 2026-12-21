@@ -325,3 +325,23 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .progress.onb { max-width: 200px; }
 @keyframes drive { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
 @keyframes steam { 0%, 100% { opacity: .4; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-2px); } }
+
+/* Arte do casal e amigos */
+.couple-art { width: min(200px, 56%); margin: -6px 0 6px; }
+.couple-art svg, .art-pick svg { width: 100%; height: auto; display: block; color: rgba(255, 255, 255, .85); }
+.couple-art svg { animation: pop .6s var(--ease) both; }
+.art-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.art-pick button { display: grid; gap: 6px; padding: 10px; border-radius: 16px; border: 3px solid transparent; background: var(--cc); color: var(--espresso);
+  font-weight: 700; font-size: 13px; text-align: center; }
+.art-pick button[aria-pressed="true"] { border-color: var(--ink); }
+.back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--tiffany-ink); text-decoration: none; }
+.friend { display: grid; gap: 14px; padding: 16px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+  color: inherit; text-decoration: none; animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 50ms); }
+.friend-top { display: flex; gap: 14px; align-items: center; }
+.face { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; font-weight: 800; color: var(--espresso); flex: none; }
+.friend-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.friend-stats div { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: grid; }
+.friend-stats b { font-size: 24px; line-height: 1.1; }
+.friend-stats small { color: var(--muted); font-size: 13px; }
+.friend-last { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.friend-last div { display: grid; gap: 4px; justify-items: start; }

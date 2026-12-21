@@ -45,7 +45,7 @@ const ref = (id, type = 'movie') => { const c = byId(type, id); return { tmdb_id
 function seed(meName = 'Túlio', partnerName = 'Isadora', coupleName) {
   const E = (user, id, rating, comment, tags, together, d, type) => ({ id: uid(), couple_id: 'c1', user_id: user, ...ref(id, type), rating, comment, tags, together, watched_on: today(d), created_at: new Date().toISOString() });
   return {
-    couple: { id: 'c1', name: coupleName || `${meName} + ${partnerName}`, tagline: 'Neurônios compartidos, pipoca dividida.', color: '#0abab5', since: null, invite_code: 'T8TUTS', plan: 'free' },
+    couple: { id: 'c1', name: coupleName || `${meName} + ${partnerName}`, tagline: 'Neurônios compartidos, pipoca dividida.', color: '#0abab5', art: 'calangos', since: null, invite_code: 'T8TUTS', plan: 'free' },
     members: [{ id: T, display_name: meName, color: '#0abab5' }, { id: I, display_name: partnerName, color: '#e0913f' }],
     entries: [
       E(T, 1, 9.5, 'Chorei no final e não tenho vergonha. O pai e o filho na praia acabaram comigo.', ['chorei', 'romance bom'], true, 3),

@@ -2,6 +2,7 @@
 import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img } from './api.js';
 import { MODES, questionsFor, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
+import { ARTS, coupleArt } from './art.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -242,13 +243,16 @@ function customSheet() {
       <label class="f">Juntos desde<input type="date" id="cp-since" value="${esc(c.since || '')}"></label>
       <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Cor da aba</span>
         <div style="display:flex;gap:10px;flex-wrap:wrap" id="cp-colors">${COUPLE_COLORS.map(x => `<button type="button" data-c="${x}" aria-label="Cor ${x}" aria-pressed="${x === (c.color || '#0abab5')}" class="swatch" style="background:${x}"></button>`).join('')}</div></div>
+      <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Arte da aba</span>
+        <div class="art-pick" id="cp-art">${ARTS.map(a => `<button type="button" data-art="${a.id}" aria-pressed="${a.id === (c.art || 'rolos')}" style="--cc:${esc(c.color || '#0abab5')}">${coupleArt(a.id)}<span>${esc(a.label)}</span></button>`).join('')}</div></div>
       <button class="btn block">Salvar</button>
     </form>`, s => {
-    let color = c.color || '#0abab5';
-    $('#cp-colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#cp-colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    let color = c.color || '#0abab5', art = c.art || 'rolos';
+    $('#cp-art', s).onclick = e => { const b = e.target.closest('[data-art]'); if (!b) return; art = b.dataset.art; $$('#cp-art button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    $('#cp-colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#cp-colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); $$('#cp-art button', s).forEach(x => x.style.setProperty('--cc', color)); };
     $('#f-cp', s).onsubmit = async e => {
       e.preventDefault();
-      try { await couples.update({ name: $('#cp-name', s).value.trim() || c.name, tagline: $('#cp-tag', s).value.trim(), since: $('#cp-since', s).value || null, color }); toast('Aba do casal atualizada'); closeSheet(); } catch (err) { fail(err); }
+      try { await couples.update({ name: $('#cp-name', s).value.trim() || c.name, tagline: $('#cp-tag', s).value.trim(), since: $('#cp-since', s).value || null, color, art }); toast('Aba do casal atualizada'); closeSheet(); } catch (err) { fail(err); }
     };
   });
 }
@@ -288,7 +292,7 @@ function personView(id) {
   const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const f = filters[p.id] || 'todos';
   const shown = list.filter(e => f === 'todos' || (f === 'movie' || f === 'tv' ? e.media_type === f : e.tags.includes(f)));
-  return `<section class="hero">
+  return `${mine ? '' : '<a class="back" href="#/amigos">‹ Amigos</a>'}<section class="hero">
       ${reelArt()}
       <h1>${mine ? 'Meu diário' : 'Diário d' + (p.display_name.trim().endsWith('a') ? 'a ' : 'o ') + esc(first(p))}</h1>
       <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém.' : `O que ${esc(first(p))} viu e achou.`}</p>
@@ -301,6 +305,25 @@ function personView(id) {
       ${e.tags.length ? `<div class="row">${e.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </div></button>`).join('')}</div>`
     : empty(mine ? 'Seu diário está vazio' : `${esc(first(p))} ainda não registrou nada`, mine ? 'Busque um filme ou série que você viu e dê a sua nota.' : 'Quando registrar, aparece aqui na hora.', mine ? 'Registrar o primeiro' : '')}`;
+}
+
+function friendsView() {
+  const fs = state.members.filter(m => m.id !== state.user.id);
+  const mine = state.entries.filter(e => e.user_id === state.user.id);
+  return `<section class="hero">${reelArt()}<h1>Amigos</h1><p>Espie o diário de quem está com você no Tutscine: o que viu, as notas e os comentários.</p></section>
+    ${fs.length ? `<div class="list">${fs.map((f, i) => {
+      const theirs = state.entries.filter(e => e.user_id === f.id);
+      const both = theirs.map(e => [e, mine.find(x => key(x) === key(e))]).filter(([, m]) => m);
+      const diffs = both.filter(([a, b]) => a.rating != null && b.rating != null).map(([a, b]) => Math.abs(a.rating - b.rating));
+      const last = theirs[0];
+      return `<a class="friend" style="--i:${i}" href="#/u/${esc(f.id)}">
+        <div class="friend-top"><span class="face" style="background:${esc(f.color)}">${esc(initial(f))}</span><div><h2>${esc(first(f))}</h2><p class="muted small">${theirs.length} vistos · nota média ${fmt(avg(theirs.map(e => e.rating).filter(r => r != null)))}</p></div></div>
+        <div class="friend-stats"><div><b>${both.length}</b><small>vistos por vocês dois</small></div><div><b>${diffs.length ? Math.round(100 - avg(diffs) * 10) + '%' : '–'}</b><small>sintonia</small></div></div>
+        ${last ? `<div class="friend-last">${poster(last, 'w92')}<div><small class="muted">Viu por último</small><h3>${esc(last.title)}</h3>${score(last.rating)}</div></div>` : ''}
+        <span class="btn ghost block">Ver o diário d${f.display_name.trim().endsWith('a') ? 'a' : 'o'} ${esc(first(f))}</span>
+      </a>`;
+    }).join('')}</div>`
+    : `<div class="empty-state">${reelArt('')}<h2>Ninguém por aqui ainda</h2><p>Mande o código do casal para a outra pessoa entrar.</p><div class="code" style="width:100%">${esc(state.couple.invite_code)}</div></div>`}`;
 }
 
 function togetherItems() {
@@ -318,7 +341,7 @@ function togetherView() {
   const c = state.couple;
   const days = c.since ? Math.floor((Date.now() - new Date(c.since + 'T12:00')) / 864e5) : null;
   return `<section class="hero couple-hero" style="--cc:${esc(c.color || '#0abab5')}">
-      ${reelArt()}
+      <div class="couple-art">${coupleArt(c.art)}</div>
       <p class="eyebrow">Sessão Compartida</p>
       <h1>${esc(c.name)}</h1>
       <p>${esc(c.tagline || 'O que vocês viram juntos: a nota de cada um lado a lado e a opinião do casal.')}</p>
@@ -444,19 +467,21 @@ const go = h => { if (location.hash !== h) location.hash = h; else render(); };
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   if (h.startsWith('u/')) return { name: 'person', id: h.slice(2) };
-  if (['juntos', 'lista', 'decidir'].includes(h)) return { name: h };
+  if (['juntos', 'lista', 'decidir', 'amigos'].includes(h)) return { name: h };
   return { name: 'person', id: state.user.id };
 }
 const ICON = {
+  amigos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.8" fill="currentColor"/><path d="M16.5 14.2c2.8.2 4.6 2 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   juntos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   lista: '<svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   decidir: '<svg viewBox="0 0 24 24"><path d="M5 9h14l-1.5 11a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9V21M15 9V21" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="6" r="2.4" fill="currentColor"/><circle cx="12" cy="4.6" r="2.6" fill="currentColor"/><circle cx="16" cy="6" r="2.4" fill="currentColor"/></svg>',
 };
 function renderTabs(r) {
   const people = [me(), partner()].filter(Boolean);
-  const cur = r.name === 'person' ? 'u/' + r.id : r.name;
-  $('#tabs').innerHTML = people.map(p => `<a href="#/u/${esc(p.id)}" aria-current="${cur === 'u/' + p.id ? 'page' : 'false'}"><i class="dot" style="background:${esc(p.color)}">${esc(initial(p))}</i><span>${esc(first(p))}</span></a>`).join('')
-    + (people.length < 2 ? `<a href="#/" data-act="invite" aria-current="false"><i class="dot" style="background:#5a4337;color:#f5ebe0">+</i><span>Convidar</span></a>` : '')
+  const m0 = me();
+  const cur = r.name === 'person' ? (r.id === state.user.id ? 'me' : 'amigos') : r.name;
+  $('#tabs').innerHTML = `<a href="#/u/${esc(m0.id)}" aria-current="${cur === 'me' ? 'page' : 'false'}"><i class="dot" style="background:${esc(m0.color)}">${esc(initial(m0))}</i><span>${esc(first(m0))}</span></a>`
+    + `<a href="#/amigos" aria-current="${cur === 'amigos' ? 'page' : 'false'}">${ICON.amigos}<span>Amigos</span></a>`
     + `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>${people.length > 1 ? esc(people.map(initial).join(' + ')) : 'Compartida'}</span></a>`
     + `<a href="#/lista" aria-current="${cur === 'lista' ? 'page' : 'false'}">${ICON.lista}<span>Lista</span></a>`
     + `<a href="#/decidir" aria-current="${cur === 'decidir' ? 'page' : 'false'}">${ICON.decidir}<span>O que ver?</span></a>`;
@@ -470,7 +495,7 @@ function render() {
   const r = route();
   renderTabs(r);
   const sig = JSON.stringify(r);
-  const html = r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
+  const html = r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
   view.innerHTML = html;
   if (sig !== lastRoute) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); scrollTo(0, 0); lastRoute = sig; }
   if (r.name === 'decidir') {
@@ -512,7 +537,6 @@ view.addEventListener('click', async e => {
   if (act === 'pick') { const m = matches(state.session, state.votes, state.members)[0]; await decide.finish('matched', m).catch(fail); toast('Pipoca na mão!'); }
   if (act === 'details') { const s = state.session; const c = s.chosen || matches(s, state.votes, state.members)[0]; return titleSheet(c); }
 });
-$('#tabs').addEventListener('click', e => { if (e.target.closest('[data-act=invite]')) { e.preventDefault(); meSheet(); } });
 $('#btn-search').onclick = searchSheet;
 $('#btn-me').onclick = meSheet;
 addEventListener('hashchange', () => { closeSheet(); render(); });

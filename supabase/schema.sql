@@ -28,6 +28,7 @@ create table if not exists public.couples (
 alter table public.couples add column if not exists tagline text not null default '';
 alter table public.couples add column if not exists color text not null default '#0abab5';
 alter table public.couples add column if not exists since date;
+alter table public.couples add column if not exists art text not null default 'rolos';
 
 create table if not exists public.couple_members (
   couple_id uuid not null references public.couples(id) on delete cascade,
