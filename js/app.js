@@ -788,7 +788,22 @@ let unsub;
 async function start(session) {
   state.user = { id: session.user.id, email: session.user.email };
   unsub?.(); unsub = subscribe(() => render());
-  try { await enter(); } catch (e) { fail(e); }
+  try { await enter(); } catch (e) { errorScreen(e); }
+}
+// Em vez de tela preta, mostra o que aconteceu e como sair dela
+function errorScreen(e) {
+  console.error(e);
+  showApp(false);
+  const msg = String(e?.message || e || '');
+  const perm = /permission denied|42501/i.test(msg + (e?.code || ''));
+  view.innerHTML = `<div class="welcome"><div class="setup-warning">
+    <h2>${perm ? 'O banco ainda está trancado' : 'Não consegui abrir o Tutscine'}</h2>
+    <p class="muted">${perm ? 'Sua conta foi criada, mas o banco ainda não liberou as tabelas para quem está logado. Falta rodar o comando de permissões no Supabase (arquivo grants.sql). Depois é só tocar em Tentar de novo.' : 'Pode ser a internet. Se continuar, mande um print desta tela.'}</p>
+    <p class="small" style="font-family:ui-monospace,monospace;overflow-wrap:anywhere;opacity:.7">${esc((e?.code ? e.code + ': ' : '') + msg)}</p>
+    <div class="btns"><button class="btn" id="err-retry">Tentar de novo</button><button class="btn ghost" id="err-out">Sair da conta</button></div>
+  </div></div>`;
+  $('#err-retry').onclick = () => location.reload();
+  $('#err-out').onclick = () => auth.signOut().then(() => location.reload());
 }
 
 async function boot() {

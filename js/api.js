@@ -55,7 +55,7 @@ export async function refresh() {
   if (hooks.refresh) return hooks.refresh();
   const c = state.couple.id;
   const [members, entries, shared, watch, interest, sessions, fr, activity] = await Promise.all([
-    sb.from('couple_members').select('user_id, joined_at, profiles:user_id(id, display_name, color, friend_code)').eq('couple_id', c).order('joined_at'),
+    sb.from('couple_members').select('user_id, joined_at').eq('couple_id', c).order('joined_at'),
     // O banco já devolve só o que posso ver: o meu, o do par e o dos amigos (menos o "só pra mim")
     sb.from('entries').select('*').order('watched_on', { ascending: false }).order('created_at', { ascending: false }),
     sb.from('shared_reviews').select('*').eq('couple_id', c),
@@ -65,7 +65,8 @@ export async function refresh() {
     sb.from('friendships').select('*'),
     sb.from('activity').select('*').eq('couple_id', c).order('created_at', { ascending: false }).limit(40),
   ]).then(rs => rs.map(must));
-  state.members = members.map(m => m.profiles || { id: m.user_id, display_name: '', color: '#0abab5' });
+  const mp = must(await sb.from('profiles').select('id, display_name, color, friend_code').in('id', members.map(m => m.user_id)));
+  state.members = members.map(m => mp.find(x => x.id === m.user_id) || { id: m.user_id, display_name: '', color: '#0abab5' });
   state.activity = activity;
   const other = f => f.requester === state.user.id ? f.addressee : f.requester;
   const ids = fr.map(other);
