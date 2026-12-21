@@ -1,6 +1,6 @@
 // Modo prévia: imita o Supabase e o TMDB com dados de exemplo, guardados só neste aparelho.
 // Serve para ver o visual e o fluxo antes de criar as contas. Some sozinho quando o config.js é preenchido.
-import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity } from './api.js';
+import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste } from './api.js';
 
 const T = 'u-tulio', I = 'u-isadora', L = 'u-lucas', M = 'u-marina';
 const KEY = 'tutscine-demo-v4';
@@ -222,6 +222,9 @@ export function installDemo() {
       && (!p['with_runtime.lte'] || !g.length || c.runtime <= +p['with_runtime.lte']));
   };
   movies.trending = async () => C.slice(0, 12);
+  movies.recommend = async (type, id) => { await wait(150); const it = byId(type, id); const g = it?.genre_ids || []; return C.filter(c => c.tmdb_id !== id && c.genre_ids.some(x => g.includes(x))); };
+  taste.get = async () => taste.local();
+  taste.save = async t => { try { localStorage.setItem('tutscine-taste-' + db.me, JSON.stringify(t)); } catch {} };
 
   // Só na prévia: criar conta e conectar o casal sem servidor
   return {

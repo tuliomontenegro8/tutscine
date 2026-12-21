@@ -392,6 +392,7 @@ create table if not exists public.private_profiles (
   consent_at timestamptz,
   updated_at timestamptz not null default now()
 );
+alter table public.private_profiles add column if not exists taste jsonb;
 alter table public.private_profiles enable row level security;
 drop policy if exists p_private_own on public.private_profiles;
 create policy p_private_own on public.private_profiles for all using (id = auth.uid()) with check (id = auth.uid());

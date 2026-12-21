@@ -1,10 +1,11 @@
 // Tutscine: interface
-import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks } from './api.js';
+import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks , taste } from './api.js';
 import { VAPID_PUBLIC_KEY } from './config.js';
 import { MODES, questionsFor, presetFor, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
 import { ARTS, coupleArt } from './art.js';
 import { STICKERS, sticker, hasSticker } from './stickers.js';
+import { VIBES, genresOf, recommendations, hideRec } from './recs.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -404,6 +405,7 @@ function meSheet() {
   const m = me();
   const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
   openSheet(`${head('Você')}
+    <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver?. Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
@@ -419,7 +421,6 @@ function meSheet() {
       <div class="theme-pick" id="themes">${THEMES.map(t => `<button type="button" data-theme="${t.id}" aria-pressed="${t.id === theme}"><i style="background:linear-gradient(135deg,${t.c[0]} 50%,${t.c[1]} 50%)"></i>${esc(t.label)}</button>`).join('')}</div></div>
     <div class="f pick"><span class="lbl">Enfeite do topo</span>
       <div class="seg wrap" id="decos">${DECOS.map(([v, l]) => `<button type="button" data-deco="${v}" aria-pressed="${v === deco}">${l}</button>`).join('')}</div></div>
-    <label class="switch-row"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver?. Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
     ${demo ? `<div style="margin-top:20px;display:grid;gap:10px"><p class="muted small">Prévia com dados de exemplo, salvos só neste aparelho.</p>
       ${partner() ? `<button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button>` : ''}<button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
@@ -437,6 +438,85 @@ function meSheet() {
     };
     if (demo) { $('#switch', s) && ($('#switch', s).onclick = () => { demoCtl.switchTo(); closeSheet(); go('#/u/' + state.user.id); toast('Agora você é ' + first(me())); }); $('#reset', s).onclick = demoCtl.reset; }
     else $('#out', s).onclick = () => auth.signOut().then(() => location.reload());
+  });
+}
+
+/* ---------------- Gosto e "Pra você" ---------------- */
+let myTaste = null;
+let recList = [];
+async function fillRecs(fresh = false) {
+  const box = $('#recs'); if (!box) return;
+  if (fresh) box.innerHTML = '<p class="muted small">Buscando outras…</p>';
+  try {
+    let list = await recommendations(myTaste, { fresh, limit: 14 });
+    if (fresh && recList.length) { const old = new Set(recList.map(key)); const novos = list.filter(x => !old.has(key(x))); if (novos.length >= 4) list = novos; }
+    recList = list;
+    const b = $('#recs'); if (!b) return;
+    b.innerHTML = list.length ? list.map((x, i) => `<div class="rec" style="--i:${i}"><button class="rec-open" data-rec="${i}">${poster(x, 'w342')}<b>${esc(x.title)}</b><small>${esc(x.why)}</small></button><button class="rec-x" data-act="rec-hide" data-k="${esc(key(x))}" aria-label="Não me interessa">×</button></div>`).join('')
+      : '<p class="muted small">Dê nota para alguns filmes ou conte seu gosto que eu começo a sugerir.</p>';
+  } catch (e) { console.warn(e); const b2 = $('#recs'); if (b2) b2.innerHTML = '<p class="muted small">Não consegui buscar sugestões agora.</p>'; }
+}
+view.addEventListener('click', e => { const r = e.target.closest('[data-rec]'); if (r) titleSheet(recList[+r.dataset.rec]); });
+
+// Cadastro de gosto: curto, divertido e opcional
+function tasteSheet() {
+  const t = { vibes: [], nope: [], kind: 'both', origin: 'tanto', loved: [], ...(myTaste || {}) };
+  let step = 0, picks = null;
+  const chips = (sel, avoid = []) => `<div class="vibes">${VIBES.filter(v => !avoid.includes(v.id)).map(v => `<button type="button" class="vibe" data-v="${v.id}" aria-pressed="${sel.includes(v.id)}">${sticker(v.id)}<span>${esc(v.label)}</span></button>`).join('')}</div>`;
+  const seg = (id, val, opts) => `<div class="seg wrap" data-seg="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
+  const steps = [
+    () => `<p class="eyebrow">1 de 4</p><h2>Do que você gosta?</h2><p class="muted">Escolha quantas quiser. É assim que o Tutscine começa a te conhecer.</p>${chips(t.vibes)}`,
+    () => `<p class="eyebrow">2 de 4</p><h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
+    () => `<p class="eyebrow">3 de 4</p><h2>Seu jeito de assistir</h2><p class="lbl">Filmes ou séries?</p>${seg('kind', t.kind, [['movie', 'Filmes'], ['tv', 'Séries'], ['both', 'Os dois']])}
+      <p class="lbl">Nacional ou gringo?</p>${seg('origin', t.origin, [['br', 'Nacional'], ['gringo', 'Gringo'], ['tanto', 'Tanto faz']])}
+      <label class="switch-row foco-row"><span><b>Ligar o Modo foco?</b><small class="muted">Pra quem se distrai fácil ou tem TDAH: lembretes gentis, recadinhos carinhosos, menos animação, letra maior e menos opções por vez. Dá pra mudar quando quiser.</small></span><input type="checkbox" id="t-foco" ${prefs.foco ? 'checked' : ''}></label>`,
+    () => `<p class="eyebrow">4 de 4</p><h2>Já viu e amou algum destes?</h2><p class="muted">Toque nos que você ama. Eles viram ponto de partida das suas recomendações.</p>
+      <div class="loved" id="loved">${picks ? picks.map((x, i) => `<button type="button" data-i="${i}" aria-pressed="${t.loved.some(l => key(l) === key(x))}">${poster(x, 'w185')}<span>${esc(x.title)}</span></button>`).join('') : '<p class="muted small">Carregando…</p>'}</div>`,
+  ];
+  const draw = s => {
+    $('#tb', s).innerHTML = steps[step]();
+    $('#t-next', s).textContent = step === steps.length - 1 ? 'Pronto!' : 'Continuar';
+    $('#t-back', s).hidden = step === 0;
+    if (step === 3 && !picks) loadPicks(s);
+  };
+  async function loadPicks(s) {
+    const types = t.kind === 'movie' ? ['movie'] : t.kind === 'tv' ? ['tv'] : ['movie', 'tv'];
+    const seen = new Set();
+    const all = [];
+    await Promise.all(types.map(async ty => {
+      const g = genresOf(t.vibes, ty);
+      const p = { sort_by: 'vote_count.desc', 'vote_average.gte': '7' };
+      if (g.length) p.with_genres = g.join('|');
+      if (t.origin === 'br') p.with_origin_country = 'BR';
+      try { all.push(...(await movies.discover(ty, p))); } catch (e) { console.warn(e); }
+    }));
+    if (all.length < 6) try { all.push(...(await movies.trending())); } catch {}
+    picks = all.filter(x => !seen.has(key(x)) && seen.add(key(x))).sort(() => Math.random() - .5).slice(0, 12);
+    if (step === 3) draw(s);
+  }
+  openSheet(`${head('Seu gosto')}<div id="tb" class="taste"></div>
+    <div class="taste-nav"><button class="btn ghost" id="t-back">Voltar</button><button class="btn" id="t-next">Continuar</button></div>
+    <button class="link" id="t-skip" style="justify-self:center">Pular por agora</button>`, s => {
+    draw(s);
+    $('#tb', s).onclick = e => {
+      const v = e.target.closest('.vibe');
+      if (v) { const arr = step === 0 ? t.vibes : t.nope; const id = v.dataset.v; const k = arr.indexOf(id); k < 0 ? arr.push(id) : arr.splice(k, 1); v.setAttribute('aria-pressed', k < 0); return; }
+      const sb = e.target.closest('[data-seg] button');
+      if (sb) { t[sb.parentElement.dataset.seg] = sb.dataset.v; $$('button', sb.parentElement).forEach(x => x.setAttribute('aria-pressed', x === sb)); picks = null; return; }
+      if (e.target.id === 't-foco') { setPref('foco', e.target.checked); return; }
+      const lv = e.target.closest('#loved [data-i]');
+      if (lv) { const x = picks[+lv.dataset.i]; const k = t.loved.findIndex(l => key(l) === key(x)); k < 0 ? t.loved.push({ tmdb_id: x.tmdb_id, media_type: x.media_type, title: x.title }) : t.loved.splice(k, 1); lv.setAttribute('aria-pressed', k < 0); }
+    };
+    $('#t-back', s).onclick = () => { step--; draw(s); };
+    $('#t-next', s).onclick = async () => {
+      if (step === 0) t.nope = t.nope.filter(x => !t.vibes.includes(x));
+      if (step < steps.length - 1) { step++; return draw(s); }
+      myTaste = { ...t, done: true, at: new Date().toISOString() };
+      await taste.save(myTaste);
+      closeSheet(); go('#/decidir'); lastRoute = ''; render();
+      setTimeout(() => toast('Pronto! Suas sugestões estão em "Pra você".'), 300);
+    };
+    $('#t-skip', s).onclick = () => { closeSheet(); toast('Quando quiser, é só tocar em "Conte do que você gosta" no O que ver?.'); };
   });
 }
 
@@ -516,7 +596,7 @@ function personView(id) {
       ${blind(e) ? '<p class="comment">Nota às cegas: dê a sua para revelar.</p>' : e.comment ? `<p class="comment">${esc(e.comment)}</p>` : ''}
       ${e.tags.length ? `<div class="row">${e.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     </div></button>`).join('')}</div>`
-    : empty(mine ? 'Seu diário está vazio' : `${esc(first(p))} ainda não registrou nada`, mine ? 'Busque um filme ou série que você viu e dê a sua nota.' : 'Quando registrar, aparece aqui na hora.', mine ? 'Registrar o primeiro' : '')}`;
+    : empty(mine ? 'Hora da estreia!' : `${esc(first(p))} ainda não registrou nada`, mine ? `O ${esc(spaceName(p))} ainda está sem filmes. Busque um que você viu e dê a sua nota.` : 'Quando registrar, aparece aqui na hora.', mine ? 'Registrar o primeiro' : '')}`;
 }
 
 function friendCard(f, i, isPartner) {
@@ -630,8 +710,13 @@ function listView() {
     : empty('A lista está vazia', 'Busque um filme ou série e toque em “Quero ver”.', 'Adicionar o primeiro')}`;
 }
 
+function emptyArt() {
+  const d = prefs.deco || 'claquete';
+  if (d === 'rolos') return reelArt('');
+  return sticker(d === 'figurinha' && hasSticker(me()?.avatar) ? me().avatar : d === 'pipoca' ? 'pipoca' : 'claquete', 'empty-art');
+}
 function empty(title, text, action) {
-  return `<div class="empty-state">${reelArt('')}<h2>${title}</h2><p>${text}</p>${action ? `<button class="btn" data-act="search">${action}</button>` : ''}</div>`;
+  return `<div class="empty-state">${emptyArt()}<h2>${title}</h2><p>${text}</p>${action ? `<button class="btn" data-act="search">${action}</button>` : ''}</div>`;
 }
 
 /* ---------------- Vamos assistir o quê? ---------------- */
@@ -640,7 +725,7 @@ function decideView() {
   const s = state.session;
   const ms = state.members;
   if (quiz) {
-    if (quiz.step === 'loading') return `<div class="empty-state">${reelArt('')}<h2>Separando ${prefs.foco ? 5 : 8} opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
+    if (quiz.step === 'loading') return `<div class="empty-state">${emptyArt()}<h2>Separando ${prefs.foco ? 5 : 8} opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
     const q = quiz.qs[quiz.step];
     const md = MODES.find(m => m.id === quiz.mode);
     return `<div class="step"><div class="progress">${quiz.qs.map((_, i) => `<i class="${i <= quiz.step ? 'on' : ''}"></i>`).join('')}</div>
@@ -652,7 +737,10 @@ function decideView() {
   if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<h1>Vamos assistir o quê?</h1>
       <p>${solo() ? `Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.` : `Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.`}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
-      ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}`;
+      ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}
+      <section class="recs"><div class="recs-head"><div><h2>Pra você</h2><p class="muted small">Pelas suas notas e pelo seu gosto. Só você vê.</p></div><button class="btn ghost" data-act="recs-more">Outras</button></div>
+        <div id="recs" class="recs-row"><p class="muted small">Separando umas ideias…</p></div>
+        <button class="link" data-act="taste">${myTaste?.done ? 'Ajustar meu gosto' : 'Conte do que você gosta (1 minuto)'}</button></section>`;
 
   const m = matches(s, state.votes, ms);
   const chosen = s.status === 'matched' ? s.chosen : null;
@@ -669,7 +757,7 @@ function decideView() {
   const p = partner();
   const pDone = p ? state.votes.filter(v => v.user_id === p.id).length : 0;
   const prog = p ? `<p class="partner-progress"><span class="dot" style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#2a1a12;background:${esc(p.color)}">${face(p)}</span>${esc(first(p))} votou em ${pDone} de ${s.candidates.length}</p>` : '';
-  if (!left.length) return `<div class="empty-state">${reelArt('')}<h2>${p && pDone < s.candidates.length ? 'Esperando ' + esc(first(p)) : 'Sem match dessa vez'}</h2>
+  if (!left.length) return `<div class="empty-state">${emptyArt()}<h2>${p && pDone < s.candidates.length ? 'Esperando ' + esc(first(p)) : 'Sem match dessa vez'}</h2>
       <p>${p && pDone < s.candidates.length ? 'Assim que der um sim igual ao seu, aparece aqui.' : 'Nenhum filme ganhou sim dos dois. Bora mais uma rodada?'}</p>${prog}
       <button class="btn dark" data-act="again">Nova rodada</button></div>`;
   return `<p class="muted small" style="text-align:center">${s.candidates.length - left.length + 1} de ${s.candidates.length} · arraste ou use os botões</p>
@@ -724,7 +812,7 @@ const ICON = {
   amigos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.8" fill="currentColor"/><path d="M16.5 14.2c2.8.2 4.6 2 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   juntos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   lista: '<svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  decidir: '<svg viewBox="0 0 24 24"><path d="M5 9h14l-1.5 11a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9V21M15 9V21" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="6" r="2.4" fill="currentColor"/><circle cx="12" cy="4.6" r="2.6" fill="currentColor"/><circle cx="16" cy="6" r="2.4" fill="currentColor"/></svg>',
+  decidir: '<svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h15A1.5 1.5 0 0 1 21 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5V14a2 2 0 0 0 0-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M15.5 6.5v11" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2"/><path d="M9 8.6l1 2.1 2.3.3-1.7 1.6.4 2.3L9 13.8l-2 1.1.4-2.3-1.7-1.6 2.3-.3z" fill="currentColor"/></svg>',
 };
 function renderTabs(r) {
   const people = [me(), partner()].filter(Boolean);
@@ -749,6 +837,7 @@ function render() {
   const sig = JSON.stringify(r);
   const html = r.name === 'juntos' && state.members.length < 2 ? pairView() : r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
   view.innerHTML = html;
+  if ($('#recs')) fillRecs();
   if (sig !== lastRoute) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); scrollTo(0, 0); lastRoute = sig; }
   if (r.name === 'decidir') {
     bindDeck();
@@ -785,6 +874,9 @@ view.addEventListener('click', async e => {
   const dec = t.closest('[data-decline]'); if (dec) { await friends.remove(dec.dataset.decline).catch(fail); return; }
   const act = t.closest('[data-act]')?.dataset.act;
   if (act === 'me') return meSheet();
+  if (act === 'taste') return tasteSheet();
+  if (act === 'recs-more') return fillRecs(true);
+  if (act === 'rec-hide') { hideRec(t.closest('[data-act]').dataset.k); return fillRecs(); }
   if (act === 'log-chosen') { const c = state.session?.candidates?.find(x => key(x) === state.session.chosen); return c && logSheet(c, null, state.members.length > 1 ? 'together' : undefined); }
   if (act === 'copy-pair') { const c = state.couple.invite_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
   if (act === 'copy-code') { const c = demo ? demoCtl.myCode() : me().friend_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
@@ -846,7 +938,7 @@ function welcome(mode = demo ? 'up' : 'in', msg = '') {
   const fg = $('#a-forgot', view); if (fg) fg.onclick = () => forgotScreen($('#a-email').value.trim());
   $('#f-auth', view).onsubmit = async e => {
     e.preventDefault(); $('#a-go').disabled = true;
-    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim()); await start(await auth.session()); return setTimeout(() => toast('Bem-vindo! Busque um filme que você viu e dê sua nota.'), 500); }
+    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim()); return start(await auth.session()); }
     const email = $('#a-email').value.trim(), pass = $('#a-pass').value;
     try {
       const extra = mode === 'up' ? { gender: $('#a-gender').value || null, birth_date: $('#a-birth').value || null, marketing_opt_in: $('#a-optin').checked } : {};
@@ -891,7 +983,9 @@ async function enter() {
   // Todo mundo começa com o próprio espaço: o app funciona sozinho, e o par entra depois
   if (!c && !demo) { await couples.create(state.user.name || 'Eu'); c = await loadCouple(); }
   showApp(true);
+  myTaste = await taste.get().catch(() => null);
   render();
+  if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 900); }
 }
 let unsub;
 async function start(session) {

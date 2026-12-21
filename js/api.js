@@ -237,4 +237,19 @@ export const movies = {
   discover: async (type, params) => (await tmdb(`/discover/${type}`, { region: TMDB_REGION, include_adult: 'false', ...params }))
     .results.map(x => norm(x, type)),
   trending: async () => (await tmdb('/trending/all/week')).results.filter(x => x.media_type !== 'person').map(x => norm(x)),
+  recommend: async (type, id) => (await tmdb(`/${type}/${id}/recommendations`, {})).results.map(x => norm(x, type)),
+};
+
+// Gosto da pessoa (cadastro de gosto). Fica em private_profiles (só ela vê) e numa cópia local.
+const TKEY = () => 'tutscine-taste-' + state.user?.id;
+export const taste = {
+  local: () => { try { return JSON.parse(localStorage.getItem(TKEY())); } catch { return null; } },
+  get: async () => {
+    try { const r = await sb.from('private_profiles').select('taste').eq('id', state.user.id).maybeSingle(); if (!r.error && r.data?.taste) return r.data.taste; } catch {}
+    return taste.local();
+  },
+  save: async t => {
+    try { localStorage.setItem(TKEY(), JSON.stringify(t)); } catch {}
+    try { await sb.from('private_profiles').upsert({ id: state.user.id, taste: t }); } catch (e) { console.warn(e); }
+  },
 };
