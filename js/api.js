@@ -68,12 +68,12 @@ export async function refresh() {
     sb.from('friendships').select('*'),
     sb.from('activity').select('*').eq('couple_id', c).order('created_at', { ascending: false }).limit(40),
   ]).then(rs => rs.map(must));
-  const mp = must(await sb.from('profiles').select('id, display_name, color, friend_code').in('id', members.map(m => m.user_id)));
+  const mp = must(await sb.from('profiles').select('id, display_name, color, friend_code, avatar, space_name').in('id', members.map(m => m.user_id)));
   state.members = members.map(m => mp.find(x => x.id === m.user_id) || { id: m.user_id, display_name: '', color: '#0abab5' });
   state.activity = activity;
   const other = f => f.requester === state.user.id ? f.addressee : f.requester;
   const ids = fr.map(other);
-  const profs = ids.length ? must(await sb.from('profiles').select('id, display_name, color').in('id', ids)) : [];
+  const profs = ids.length ? must(await sb.from('profiles').select('id, display_name, color, avatar, space_name').in('id', ids)) : [];
   state.friends = fr.map(f => ({ ...(profs.find(p => p.id === other(f)) || { id: other(f), display_name: '', color: '#7c6cf0' }), status: f.status, incoming: f.addressee === state.user.id }))
     .filter(f => !state.members.some(m => m.id === f.id));
   Object.assign(state, { entries, shared, watch, interest });

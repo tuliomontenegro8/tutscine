@@ -46,6 +46,18 @@ const Q = {
     { v: 'sim', label: 'Vale', hint: 'desenho também é cinema' },
     { v: 'nao', label: 'Hoje não', hint: 'só live-action' },
   ]},
+  caso: { title: 'Qual é o caso de hoje?', options: [
+    { v: 'crime', label: 'Crime e investigação', hint: 'quem fez e como fez' },
+    { v: 'real', label: 'Baseado em fatos', hint: 'documentário, história real' },
+    { v: 'drama', label: 'Drama de gente grande', hint: 'diálogo afiado, poder, tribunal' },
+    { v: 'tanto', label: 'Me apresente as provas', hint: 'qualquer coisa séria e boa' },
+  ]},
+  vibe: { title: 'Qual é a vibe?', options: [
+    { v: 'rir', label: 'Rir à toa', hint: 'comédia sem compromisso' },
+    { v: 'fofo', label: 'Coisa fofinha', hint: 'animação, família, romance' },
+    { v: 'acao', label: 'Aventura leve', hint: 'pipoca boa' },
+    { v: 'tanto', label: 'Tanto faz', hint: 'tô de buenas' },
+  ]},
   source: { title: 'De onde vem a escolha?', options: [
     { v: 'lista', label: 'Da nossa lista', hint: 'o que já queríamos ver' },
     { v: 'mix', label: 'Misturar', hint: 'lista + novidades' },
@@ -58,13 +70,16 @@ export const MODES = [
   { id: 'kickinho', name: 'Modo Kickinho', hint: '4 perguntas, decisão rápida', ids: ['mood', 'time', 'weight', 'source'] },
   { id: 'cafezinho', name: 'Modo Cafezinho', hint: '6 perguntas, sem pressa', ids: ['mood', 'time', 'weight', 'era', 'origin', 'source'] },
   { id: 'pendulo', name: 'Modo Pêndulo', hint: '9 perguntas, escolha pensada', ids: ['mood', 'time', 'weight', 'era', 'origin', 'acclaim', 'romance', 'animation', 'source'] },
+  { id: 'debuenas', name: 'Modo Tô de Buenas', hint: '3 perguntas, zero estresse', ids: ['vibe', 'time', 'source'], preset: { weight: 'leve', acclaim: 'bom' } },
+  { id: 'advogada', name: 'Modo Advogada', hint: 'A verdade tem que ser dita. Só coisa séria e bem avaliada', ids: ['caso', 'time', 'origin', 'era', 'source'], preset: { weight: 'pesado', acclaim: 'top' } },
 ];
+export const presetFor = mode => ({ ...(MODES.find(m => m.id === mode)?.preset || {}) });
 export const questionsFor = mode => (MODES.find(m => m.id === mode) || MODES[0]).ids.map(id => ({ id, ...Q[id] }));
 
 // Gêneros do TMDB (filmes e séries têm ids diferentes em alguns casos)
 const G = {
-  movie: { rir: [35], emocionar: [18, 10749], tensao: [53, 27, 9648], acao: [28, 12, 878], pensar: [99, 9648, 18], tanto: [] },
-  tv: { rir: [35], emocionar: [18], tensao: [9648, 80], acao: [10759, 10765], pensar: [99, 9648], tanto: [] },
+  movie: { rir: [35], emocionar: [18, 10749], tensao: [53, 27, 9648], acao: [28, 12, 878], pensar: [99, 9648, 18], tanto: [], crime: [80, 9648], real: [99, 36], drama: [18], fofo: [16, 10751, 10749] },
+  tv: { rir: [35], emocionar: [18], tensao: [9648, 80], acao: [10759, 10765], pensar: [99, 9648], tanto: [], crime: [80, 9648], real: [99], drama: [18], fofo: [16, 10751] },
 };
 const HEAVY = [27, 10752, 80, 53];
 const LIGHT = [35, 16, 10751, 10749, 12];
@@ -92,13 +107,15 @@ const okOrigin = (t, a) => a.origin === 'br' ? isBR(t) : a.origin === 'gringo' ?
 
 // Sempre fecha 8 opções: começa respeitando todas as respostas e, se faltar,
 // vai afrouxando um filtro de cada vez (do menos ao mais importante).
-export async function buildCandidates(a) {
+export async function buildCandidates(a, want = 8) {
+  if (a.caso) a = { ...a, mood: a.caso };
+  if (a.vibe) a = { ...a, mood: a.vibe };
   const type = a.time === 'serie' ? 'tv' : 'movie';
   const seen = new Set(state.entries.filter(e => e.user_id === state.user.id || state.members.some(m => m.id === e.user_id)).map(key).concat(state.shared.map(key)));
   const inList = new Set(state.watch.map(key));
   const out = [];
   const has = t => out.some(o => key(o) === key(t));
-  const add = (t, from, relaxed) => { if (out.length < 8 && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed }); };
+  const add = (t, from, relaxed) => { if (out.length < want && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed }); };
 
   // 1) Da lista: interesse dos dois + combinação com as respostas
   const listFor = strict => state.watch
@@ -109,7 +126,7 @@ export async function buildCandidates(a) {
       return { t: w, s: score(w, a, w.media_type) + lv.reduce((x, y) => x + y, 0) + Math.random() };
     })
     .sort((x, y) => y.s - x.s).map(x => x.t);
-  if (a.source !== 'novo') listFor(true).slice(0, a.source === 'lista' ? 8 : 4).forEach(t => add(t, 'lista'));
+  if (a.source !== 'novo') listFor(true).slice(0, a.source === 'lista' ? want : Math.ceil(want / 2)).forEach(t => add(t, 'lista'));
 
   // 2) Novidades do TMDB, sem repetir o que já viram ou já está na lista
   const g = G[type][a.mood];
@@ -131,7 +148,6 @@ export async function buildCandidates(a) {
     { p: drop(base, dk + '.gte', dk + '.lte', 'with_genres', 'vote_average.gte', 'with_runtime.lte') }, // mais longo
     { p: { sort_by: 'popularity.desc', 'vote_count.gte': '100' } },                                // o que está em alta
   ];
-  const want = 8;
   const fresh = (t, strict) => !seen.has(key(t)) && !inList.has(key(t)) && !has(t) && (!strict || (okYear(t, a) && okOrigin(t, a)));
   if (a.source !== 'lista' || out.length < want) {
     for (const [i, st] of steps.entries()) {
@@ -150,7 +166,7 @@ export async function buildCandidates(a) {
   // 3) Último recurso: itens da lista que não batem com tudo e o que está em alta
   if (out.length < want) listFor(false).forEach(t => add(t, 'lista', true));
   if (out.length < want) { try { (await movies.trending()).filter(t => t.media_type === type && !seen.has(key(t))).forEach(t => add(t, 'novo', true)); } catch (e) { console.warn(e); } }
-  return out.slice(0, 8);
+  return out.slice(0, want);
 }
 
 const pickT = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, year: t.year, poster_path: t.poster_path, genre_ids: t.genre_ids || [], runtime: t.runtime || null, overview: (t.overview || '').slice(0, 280) });

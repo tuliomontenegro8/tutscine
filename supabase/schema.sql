@@ -17,6 +17,8 @@ create table if not exists public.profiles (
   friend_code text not null unique default upper(substr(md5(random()::text), 1, 6)),
   created_at timestamptz not null default now()
 );
+alter table public.profiles add column if not exists avatar text;
+alter table public.profiles add column if not exists space_name text; -- nome do diário (ex.: Cine Túlio) -- figurinha escolhida
 
 -- ---------- Casal ----------
 create table if not exists public.couples (

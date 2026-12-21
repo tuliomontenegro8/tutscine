@@ -1,3 +1,4 @@
+import { stickerInner } from './stickers.js';
 // Artes da aba do casal (desenhos originais do Tutscine)
 let n = 0;
 export const ARTS = [
@@ -5,9 +6,15 @@ export const ARTS = [
   { id: 'calangos', label: 'Calanguinhos apaixonados' },
   { id: 'coracoes', label: 'Corações juntos' },
   { id: 'aliancas', label: 'Alianças' },
+  { id: 'pinschers', label: 'As duas pinschers' },
+  { id: 'orquideas', label: 'Orquídeas' },
 ];
 const reels = () => `<svg viewBox="0 0 220 140" aria-hidden="true"><g transform="translate(70 4) scale(.66)" fill="none" stroke="currentColor" stroke-width="8"><circle cx="60" cy="52" r="44"/><circle cx="60" cy="148" r="44"/></g><g transform="translate(70 4) scale(.66)" fill="currentColor"><circle cx="60" cy="52" r="8"/><circle cx="60" cy="24" r="9"/><circle cx="60" cy="80" r="9"/><circle cx="32" cy="52" r="9"/><circle cx="88" cy="52" r="9"/><circle cx="60" cy="148" r="8"/><circle cx="60" cy="120" r="9"/><circle cx="60" cy="176" r="9"/><circle cx="32" cy="148" r="9"/><circle cx="88" cy="148" r="9"/></g></svg>`;
 export function coupleArt(kind) {
+  if (kind === 'pinschers') return `<svg viewBox="0 0 220 140" aria-hidden="true"><ellipse cx="110" cy="130" rx="90" ry="7" fill="rgba(0,0,0,.14)"/>
+    <g transform="translate(20 30) scale(1.55)">${stickerInner('pinscher-dourada')}</g><g transform="translate(101 30) scale(1.55)">${stickerInner('pinscher-pretinho')}</g>
+    <path d="M110 22c-3-5-10-2-7 3l7 7 7-7c3-5-4-8-7-3z" fill="#ff6f8e"/></svg>`;
+  if (kind === 'orquideas') return `<svg viewBox="0 0 220 140" aria-hidden="true"><g transform="translate(42 22) scale(1.6) rotate(-8 32 32)">${stickerInner('orquidea')}</g><g transform="translate(76 8) scale(1.85)">${stickerInner('orquidea')}</g><g transform="translate(120 26) scale(1.5) rotate(10 32 32)">${stickerInner('orquidea')}</g></svg>`;
   const id = 'cal' + (++n);
   if (kind === 'calangos') return `<svg viewBox="0 0 220 140" aria-hidden="true">
     <ellipse cx="110" cy="128" rx="92" ry="7" fill="rgba(0,0,0,.14)"/>

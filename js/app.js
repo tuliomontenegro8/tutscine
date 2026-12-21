@@ -1,9 +1,10 @@
 // Tutscine: interface
 import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks } from './api.js';
 import { VAPID_PUBLIC_KEY } from './config.js';
-import { MODES, questionsFor, buildCandidates, matches, key } from './decide.js';
+import { MODES, questionsFor, presetFor, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
 import { ARTS, coupleArt } from './art.js';
+import { STICKERS, sticker, hasSticker } from './stickers.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -38,6 +39,66 @@ function evolution(t, seasonList = []) {
 }
 const first = p => (p?.display_name || 'Alguém').split(' ')[0];
 const initial = p => first(p).slice(0, 1).toUpperCase();
+// Figurinha da pessoa (ou a inicial, se ela não escolheu)
+const spaceName = p => (p?.space_name || '').trim() || 'Cine ' + first(p);
+const face = p => hasSticker(p?.avatar) ? sticker(p.avatar) : esc(initial(p));
+
+/* ---------------- Preferências deste aparelho ---------------- */
+const PREF_KEY = 'tutscine-prefs';
+const prefs = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; } })();
+const setPref = (k, v) => { prefs[k] = v; try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch {} applyPrefs(); };
+const THEMES = [
+  { id: 'tiffany', label: 'Tiffany e café', c: ['#0abab5', '#2a1a12'] },
+  { id: 'rubronegro', label: 'Rubro-negro', c: ['#ff4655', '#141010'] },
+  { id: 'rose', label: 'Rosé gold', c: ['#e8a59c', '#4a2b2a'] },
+  { id: 'navalha', label: 'Navalha anos 20', c: ['#d1aa6c', '#1d2125'] },
+  { id: 'orquidea', label: 'Orquídea', c: ['#b88ef0', '#33204a'] },
+];
+const DECOS = [['claquete', 'Claquete'], ['figurinha', 'Minha figurinha'], ['pipoca', 'Pipoca'], ['rolos', 'Rolos em 8'], ['nada', 'Nada']];
+function applyPrefs() {
+  const r = document.documentElement;
+  r.dataset.theme = prefs.theme || 'tiffany';
+  r.classList.toggle('foco', !!prefs.foco);
+}
+applyPrefs();
+// Enfeite do topo das telas (escolhido pela pessoa)
+function heroArt() {
+  const d = prefs.deco || 'claquete';
+  if (d === 'nada') return '';
+  if (d === 'rolos') return reelArt();
+  const id = d === 'figurinha' ? (hasSticker(me()?.avatar) ? me().avatar : 'claquete') : d;
+  return sticker(id, 'reel deco');
+}
+
+// Lembretes gentis (modo foco): sem cobrança, só um empurrãozinho
+const CARINHO = [
+  'Tudo bem pausar no meio. O filme espera você.',
+  'Uma nota rapidinha já vale. Comentário é bônus.',
+  'Não lembra o nome? Busca pela capa, a gente acha.',
+  'Hoje é dia de quê? Se não souber, o Modo Tô de Buenas decide em 3 perguntas.',
+  'Esqueceu de registrar? Sem culpa. A data dá pra mudar depois.',
+  'Você não precisa terminar tudo que começa. Largar também é opinião.',
+  'Respira. Pipoca. Play.',
+  'A verdade tem que ser dita: você merece uma sessão hoje.',
+];
+function nudges() {
+  const out = [];
+  const mine = state.entries.filter(e => e.user_id === state.user.id);
+  mine.filter(e => e.media_type === 'tv' && e.progress?.status === 'watching').slice(0, 2)
+    .forEach(e => out.push({ t: `Você parou em ${progressText(e.progress)} de ${e.title}.`, a: `<button class="btn ghost" data-entry="${esc(e.id)}">Atualizar</button>` }));
+  const ch = state.session?.chosen && state.session.candidates?.find(c => key(c) === state.session.chosen);
+  if (ch && !mine.some(e => key(e) === key(ch))) out.push({ t: `${ch.title} foi o escolhido. Já viu? Dá uma nota rapidinho.`, a: `<button class="btn ghost" data-act="log-chosen">Dar nota</button>` });
+  const want = state.watch.filter(w => (state.interest.find(x => x.watch_id === w.id && x.user_id === state.user.id)?.level || 0) >= 3);
+  if (want[0]) out.push({ t: `${want[0].title} está na sua lista como "quero muito".`, a: `<button class="btn ghost" data-watch="${esc(want[0].id)}">Ver</button>` });
+  return out.slice(0, 3);
+}
+function nudgeBox() {
+  if (!prefs.foco) return '';
+  const day = Math.floor(Date.now() / 864e5);
+  const items = nudges();
+  return `<section class="nudges"><p class="carinho">${esc(CARINHO[day % CARINHO.length])}</p>
+    ${items.map(n => `<div class="nudge"><span>${esc(n.t)}</span>${n.a}</div>`).join('')}</section>`;
+}
 const fmt = r => r == null ? '–' : (Math.round(r * 10) / 10).toString().replace('.', ',');
 const avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const kind = t => t.media_type === 'tv' ? 'Série' : 'Filme';
@@ -46,7 +107,7 @@ const localToday = () => { const x = new Date(); return `${x.getFullYear()}-${St
 
 const WORDS = [[2, 'Nem a pau'], [4, 'Fraquinho'], [6, 'Ok'], [7.5, 'Bom'], [8.5, 'Muito bom'], [9.5, 'Incrível'], [10, 'Obra-prima']];
 const word = r => WORDS.find(([max]) => r <= max)?.[1] || '';
-const PRESET_TAGS = ['chorei', 'ri muito', 'neurônios compartidos', 'plot twist', 'dormi', 'rever', 'obra-prima', 'tenso', 'trilha sonora', 'conforto'];
+const PRESET_TAGS = ['chorei', 'ri muito', 'neurônios compartidos', 'plot twist', 'dormi', 'rever', 'obra-prima', 'tenso', 'trilha sonora', 'conforto', 'de buenas', 'a verdade tem que ser dita'];
 const COLORS = ['#0abab5', '#e0913f', '#d9577a', '#7c6cf0', '#3f9b5a', '#2a1a12'];
 
 function hue(n) { return (Number(String(n).replace(/\D/g, '').slice(-6)) * 47) % 360; }
@@ -61,6 +122,8 @@ const score = (r, label = '') => r == null ? `<span class="score none">sem nota<
 const reelArt = (cls = 'reel') => `<svg class="${cls}" viewBox="0 0 120 200" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="8"><circle cx="60" cy="52" r="44"/><circle cx="60" cy="148" r="44"/></g><g fill="currentColor"><circle cx="60" cy="52" r="8"/><circle cx="60" cy="24" r="9"/><circle cx="60" cy="80" r="9"/><circle cx="32" cy="52" r="9"/><circle cx="88" cy="52" r="9"/><circle cx="60" cy="148" r="8"/><circle cx="60" cy="120" r="9"/><circle cx="60" cy="176" r="9"/><circle cx="32" cy="148" r="9"/><circle cx="88" cy="148" r="9"/></g></svg>`;
 
 const MODE_ART = {
+  debuenas: `<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M14 6v54M106 6v54" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><path d="M14 20c20 26 72 26 92 0" fill="none" stroke="var(--ink)" stroke-width="1.6"/><path d="M14 20c22 34 70 34 92 0-20 18-72 18-92 0z" fill="currentColor"/><circle cx="96" cy="10" r="6" fill="var(--caramel)"/><path d="M48 30c2-3 8-3 10 0" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/><text x="70" y="22" font-size="11" font-weight="800" fill="var(--ink)" font-family="system-ui">z z</text></svg>`,
+  advogada: `<svg viewBox="0 0 120 64" aria-hidden="true"><rect x="58" y="8" width="4" height="46" rx="2" fill="var(--ink)"/><rect x="42" y="54" width="36" height="6" rx="3" fill="var(--ink)"/><path d="M30 14h60" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="8" r="4" fill="var(--caramel)"/><path d="M32 14l-8 20M32 14l8 20M88 14l-8 20M88 14l8 20" stroke="var(--ink)" stroke-width="1.4"/><path d="M22 34h20c0 6-4 9-10 9s-10-3-10-9zM78 34h20c0 6-4 9-10 9s-10-3-10-9z" fill="currentColor"/></svg>`,
   kickinho: `<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M8 44c0-7 3-11 10-12l14-3 14-12c3-2 6-3 10-3h26c5 0 9 2 12 6l8 10 8 2c4 1 6 4 6 8v6c0 2-1 3-3 3H11c-2 0-3-1-3-3z" fill="currentColor"/><path d="M50 19h14v12H38zM68 19h16c3 0 5 1 7 3l6 9H68z" fill="var(--bg)" opacity=".85"/><rect x="104" y="36" width="8" height="4" rx="2" fill="var(--caramel)"/><circle cx="32" cy="50" r="10" fill="var(--ink)"/><circle cx="32" cy="50" r="4" fill="var(--bg)"/><circle cx="92" cy="50" r="10" fill="var(--ink)"/><circle cx="92" cy="50" r="4" fill="var(--bg)"/><path d="M0 30h10M2 38h8M4 22h8" stroke="var(--caramel)" stroke-width="3" stroke-linecap="round"/></svg>`,
   cafezinho: `<svg viewBox="0 0 120 64" aria-hidden="true"><path d="M30 24h52v14c0 12-10 22-22 22h-8c-12 0-22-10-22-22z" fill="currentColor"/><path d="M82 28h6a9 9 0 0 1 0 18h-8" fill="none" stroke="currentColor" stroke-width="6"/><rect x="22" y="58" width="68" height="5" rx="2.5" fill="var(--ink)"/><path d="M46 4c-4 5 4 8 0 14M58 2c-4 6 4 9 0 16M70 4c-4 5 4 8 0 14" fill="none" stroke="var(--caramel)" stroke-width="3.4" stroke-linecap="round"/></svg>`,
   pendulo: `<svg viewBox="0 0 120 64" aria-hidden="true"><rect x="14" y="2" width="92" height="5" rx="2.5" fill="var(--ink)"/><g stroke="var(--ink)" stroke-width="1.6"><path d="M12 6 22 44"/><path d="M38 6v38M52 6v38M66 6v38M80 6v38"/></g><circle cx="22" cy="46" r="7" fill="var(--caramel)"/><circle cx="38" cy="50" r="7" fill="currentColor"/><circle cx="52" cy="50" r="7" fill="currentColor"/><circle cx="66" cy="50" r="7" fill="currentColor"/><circle cx="80" cy="50" r="7" fill="currentColor"/><rect x="10" y="60" width="100" height="4" rx="2" fill="var(--ink)"/></svg>`,
@@ -190,7 +253,7 @@ function logSheet(t, entry, after) {
         <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Nota por temporada</span><div id="seasons" class="seasons"><p class="muted small">Carregando temporadas…</p></div></div>` : ''}
       ${tv ? '<p style="font-weight:600;font-size:15px;margin-bottom:-8px">Nota geral da série</p>' : ''}
       ${rateHTML}
-      <label class="f">Comentário<textarea id="comment" placeholder="O que você achou? Sem filtro.">${esc(entry?.comment || '')}</textarea></label>
+      <label class="f">Comentário<textarea id="comment" placeholder="${esc(['O que você achou? Sem filtro.', 'A verdade tem que ser dita…', 'Valeu a pipoca?', 'Conta tudo. Ninguém vai julgar (muito).'][Math.floor(Math.random() * 4)])}">${esc(entry?.comment || '')}</textarea></label>
       ${tagsHTML}
       <label class="switch"><span>Vimos juntos</span><input type="checkbox" id="together" ${entry?.together || after === 'together' ? 'checked' : ''}></label>
       <label class="switch"><span>Só pra mim<small>${p ? esc(first(p)) + ' e seus amigos não veem' : 'seus amigos não veem'}</small></span><input type="checkbox" id="private" ${entry?.private ? 'checked' : ''}></label>
@@ -339,26 +402,40 @@ function customSheet() {
 /* ---------------- Perfil e casal ---------------- */
 function meSheet() {
   const m = me();
-  openSheet(`${head('Vocês')}
+  const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
+  openSheet(`${head('Você')}
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
-      <div class="f" style="display:grid;gap:6px"><span style="font-weight:600;font-size:15px">Sua cor</span>
+      <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
+      <div class="f pick"><span class="lbl">Sua figurinha</span>
+        <div class="stk-pick" id="stk">${STICKERS.map(x => `<button type="button" data-stk="${x.id}" aria-pressed="${x.id === (m.avatar || 'letra')}" aria-label="${esc(x.label)}" title="${esc(x.label)}" style="background:${esc(m.color)}">${x.id === 'letra' ? esc(initial(m)) : sticker(x.id)}</button>`).join('')}</div>
+        <small class="muted" id="stk-name">${esc(STICKERS.find(x => x.id === (m.avatar || 'letra'))?.label || '')}</small></div>
+      <div class="f pick"><span class="lbl">Sua cor</span>
         <div style="display:flex;gap:10px;flex-wrap:wrap" id="colors">${COLORS.map(c => `<button type="button" data-c="${c}" aria-label="Cor ${c}" aria-pressed="${c === m.color}" class="swatch" style="background:${c}"></button>`).join('')}</div></div>
       <button class="btn block" id="me-save">Salvar</button>
     </form>
-    ${state.members.length < 2 ? `<div style="margin-top:20px;display:grid;gap:8px"><p style="font-weight:600">Código para a outra pessoa entrar</p><div class="code">${esc(state.couple.invite_code)}</div><p class="muted small">A outra pessoa cria a conta no Tutscine e escolhe “Tenho um código”.</p></div>` : ''}
+    <h3 class="sec-s">Neste aparelho</h3>
+    <div class="f pick"><span class="lbl">Tema do app</span>
+      <div class="theme-pick" id="themes">${THEMES.map(t => `<button type="button" data-theme="${t.id}" aria-pressed="${t.id === theme}"><i style="background:linear-gradient(135deg,${t.c[0]} 50%,${t.c[1]} 50%)"></i>${esc(t.label)}</button>`).join('')}</div></div>
+    <div class="f pick"><span class="lbl">Enfeite do topo</span>
+      <div class="seg wrap" id="decos">${DECOS.map(([v, l]) => `<button type="button" data-deco="${v}" aria-pressed="${v === deco}">${l}</button>`).join('')}</div></div>
+    <label class="switch-row"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver?. Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
     ${demo ? `<div style="margin-top:20px;display:grid;gap:10px"><p class="muted small">Prévia com dados de exemplo, salvos só neste aparelho.</p>
-      <button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button><button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
+      ${partner() ? `<button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button>` : ''}<button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
     ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
     $('#leave', s)?.addEventListener('click', leaveSheet);
-    let color = m.color;
-    $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    let color = m.color, avatar = m.avatar || 'letra';
+    $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); $$('#stk button', s).forEach(x => x.style.background = color); };
+    $('#stk', s).onclick = e => { const b = e.target.closest('[data-stk]'); if (!b) return; avatar = b.dataset.stk; $$('#stk button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); $('#stk-name', s).textContent = b.title; };
+    $('#themes', s).onclick = e => { const b = e.target.closest('[data-theme]'); if (!b) return; setPref('theme', b.dataset.theme); $$('#themes button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    $('#decos', s).onclick = e => { const b = e.target.closest('[data-deco]'); if (!b) return; setPref('deco', b.dataset.deco); $$('#decos button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); lastRoute = ''; render(); };
+    $('#foco', s).onchange = e => { setPref('foco', e.target.checked); lastRoute = ''; render(); toast(e.target.checked ? 'Modo foco ligado. Com carinho.' : 'Modo foco desligado'); };
     $('#f-me', s).onsubmit = async e => {
       e.preventDefault();
-      try { await profile.update({ display_name: $('#me-name', s).value.trim() || m.display_name, color }); await refresh(); toast('Salvo'); closeSheet(); } catch (err) { fail(err); }
+      try { await profile.update({ display_name: $('#me-name', s).value.trim() || m.display_name, space_name: $('#me-space', s).value.trim() || null, color, avatar: avatar === 'letra' ? null : avatar }); await refresh(); lastRoute = ''; render(); toast('Salvo'); closeSheet(); } catch (err) { fail(err); }
     };
-    if (demo) { $('#switch', s).onclick = () => { demoCtl.switchTo(); closeSheet(); go('#/u/' + state.user.id); toast('Agora você é ' + first(me())); }; $('#reset', s).onclick = demoCtl.reset; }
+    if (demo) { $('#switch', s) && ($('#switch', s).onclick = () => { demoCtl.switchTo(); closeSheet(); go('#/u/' + state.user.id); toast('Agora você é ' + first(me())); }); $('#reset', s).onclick = demoCtl.reset; }
     else $('#out', s).onclick = () => auth.signOut().then(() => location.reload());
   });
 }
@@ -366,7 +443,7 @@ function meSheet() {
 /* ---------------- Avisos ---------------- */
 const seenKey = () => 'tutscine-seen-' + state.user?.id;
 const lastSeen = () => { try { return +localStorage.getItem(seenKey()) || 0; } catch { return 0; } };
-const MODE_NAME = { kickinho: 'Modo Kickinho', cafezinho: 'Modo Cafezinho', pendulo: 'Modo Pêndulo' };
+const MODE_NAME = Object.fromEntries(MODES.map(m => [m.id, m.name]));
 function activityText(a) {
   const who = first(person(a.actor)); const t = a.payload?.title;
   switch (a.kind) {
@@ -388,7 +465,7 @@ function activitySheet() {
   const list = feed();
   const canPush = !demo && VAPID_PUBLIC_KEY && push.supported();
   openSheet(`${head('Avisos')}
-    ${list.length ? `<div class="feed">${list.map((a, i) => `<button class="feed-item" style="--i:${i}" data-kind="${esc(a.kind)}"><span class="face sm" style="background:${esc(person(a.actor)?.color || '#0abab5')}">${esc(initial(person(a.actor)))}</span><span>${esc(activityText(a))}<small>${ago(a.created_at)}</small></span></button>`).join('')}</div>`
+    ${list.length ? `<div class="feed">${list.map((a, i) => `<button class="feed-item" style="--i:${i}" data-kind="${esc(a.kind)}"><span class="face sm" style="background:${esc(person(a.actor)?.color || '#0abab5')}">${face(person(a.actor))}</span><span>${esc(activityText(a))}<small>${ago(a.created_at)}</small></span></button>`).join('')}</div>`
     : '<p class="muted">Nada novo por aqui. Quando a outra pessoa registrar um filme, mexer na lista ou começar uma rodada, aparece aqui.</p>'}
     <div class="push-box">${canPush ? '<button class="btn dark block" id="push-on">Receber avisos no celular</button><p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'
       : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : 'Notificações no celular ainda não configuradas.'}</p>`}</div>`, s => {
@@ -426,10 +503,10 @@ function personView(id) {
   const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const f = filters[p.id] || 'todos';
   const shown = list.filter(e => f === 'todos' || (f === 'movie' || f === 'tv' ? e.media_type === f : e.tags.includes(f)));
-  return `${mine ? '' : '<a class="back" href="#/amigos">‹ Amigos</a>'}<section class="hero">
-      ${reelArt()}
-      <h1>${mine ? 'Meu diário' : 'Diário d' + (p.display_name.trim().endsWith('a') ? 'a ' : 'o ') + esc(first(p))}</h1>
-      <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém.' : `O que ${esc(first(p))} viu e achou.`}</p>
+  return `${mine ? '' : '<a class="back" href="#/amigos">‹ Amigos</a>'}${mine ? nudgeBox() : ''}<section class="hero">
+      ${heroArt()}
+      <h1>${esc(spaceName(p))}</h1>
+      <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém. <button class="link inline" data-act="me">Renomear</button>' : `O que ${esc(first(p))} viu e achou.`}</p>
       <div class="stats"><div><b>${list.length}</b><small>vistos</small></div><div><b>${fmt(avg(rated))}</b><small>nota média</small></div>${state.members.length > 1 ? `<div><b>${list.filter(e => e.together).length}</b><small>vistos juntos</small></div>` : ''}${tags[0] ? `<div><b style="font-size:20px;line-height:1.5">${esc(tags[0])}</b><small>tag mais usada</small></div>` : ''}</div>
     </section>
     ${list.length ? `<div class="chips" data-filter="${esc(p.id)}">${[['todos', 'Todos'], ['movie', 'Filmes'], ['tv', 'Séries'], ...tags.slice(0, 8).map(t => [t, '#' + t])].map(([v, l]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${f === v}">${esc(l)}</button>`).join('')}</div>
@@ -449,7 +526,7 @@ function friendCard(f, i, isPartner) {
   const diffs = both.filter(([a, b]) => a.rating != null && b.rating != null).map(([a, b]) => Math.abs(a.rating - b.rating));
   const last = theirs.find(e => !blind(e));
   return `<a class="friend" style="--i:${i}" href="#/u/${esc(f.id)}">
-    <div class="friend-top"><span class="face" style="background:${esc(f.color)}">${esc(initial(f))}</span><div><h2>${esc(first(f))}</h2><p class="muted small">${isPartner ? 'Seu par · ' : ''}${theirs.length} vistos · nota média ${fmt(avg(theirs.filter(e => !blind(e)).map(e => e.rating).filter(r => r != null)))}</p></div></div>
+    <div class="friend-top"><span class="face" style="background:${esc(f.color)}">${face(f)}</span><div><h2>${esc(first(f))}</h2><p class="muted small">${isPartner ? 'Seu par · ' : ''}${theirs.length} vistos · nota média ${fmt(avg(theirs.filter(e => !blind(e)).map(e => e.rating).filter(r => r != null)))}</p></div></div>
     <div class="friend-stats"><div><b>${both.length}</b><small>vistos por vocês dois</small></div><div><b>${diffs.length ? Math.round(100 - avg(diffs) * 10) + '%' : '–'}</b><small>sintonia</small></div></div>
     ${last ? `<div class="friend-last">${poster(last, 'w92')}<div><small class="muted">Viu por último</small><h3>${esc(last.title)}</h3>${score(last.rating)}</div></div>` : ''}
     <span class="btn ghost block">Ver o diário</span>
@@ -461,8 +538,8 @@ function friendsView() {
   const inc = state.friends.filter(f => f.status === 'pending' && f.incoming);
   const out = state.friends.filter(f => f.status === 'pending' && !f.incoming);
   const code = demo ? demoCtl.myCode() : me().friend_code;
-  return `<section class="hero">${reelArt()}<h1>Amigos</h1><p>Espie o diário de quem você segue. O que estiver marcado "só pra mim" não aparece para ninguém.</p></section>
-    ${inc.length ? `<h2 class="sec">Pedidos de amizade</h2><div class="list">${inc.map(f => `<div class="req"><span class="face" style="background:${esc(f.color)}">${esc(initial(f))}</span><div><b>${esc(first(f))}</b><p class="muted small">quer ver seu diário e mostrar o dela</p></div><button class="btn" data-accept="${esc(f.id)}">Aceitar</button><button class="btn ghost" data-decline="${esc(f.id)}" aria-label="Recusar">×</button></div>`).join('')}</div>` : ''}
+  return `<section class="hero">${heroArt()}<h1>Amigos</h1><p>Espie o diário de quem você segue. O que estiver marcado "só pra mim" não aparece para ninguém.</p></section>
+    ${inc.length ? `<h2 class="sec">Pedidos de amizade</h2><div class="list">${inc.map(f => `<div class="req"><span class="face" style="background:${esc(f.color)}">${face(f)}</span><div><b>${esc(first(f))}</b><p class="muted small">quer ver seu diário e mostrar o dela</p></div><button class="btn" data-accept="${esc(f.id)}">Aceitar</button><button class="btn ghost" data-decline="${esc(f.id)}" aria-label="Recusar">×</button></div>`).join('')}</div>` : ''}
     <div class="list" style="margin-top:12px">${[p ? friendCard(p, 0, true) : '', ...acc.map((f, i) => friendCard(f, i + 1))].join('')}</div>
     ${out.length ? `<p class="muted small" style="margin-top:12px">Esperando aceitar: ${out.map(f => esc(first(f) || 'alguém')).join(', ')}</p>` : ''}
     <div class="add-friend">
@@ -563,7 +640,7 @@ function decideView() {
   const s = state.session;
   const ms = state.members;
   if (quiz) {
-    if (quiz.step === 'loading') return `<div class="empty-state">${reelArt('')}<h2>Separando 8 opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
+    if (quiz.step === 'loading') return `<div class="empty-state">${reelArt('')}<h2>Separando ${prefs.foco ? 5 : 8} opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
     const q = quiz.qs[quiz.step];
     const md = MODES.find(m => m.id === quiz.mode);
     return `<div class="step"><div class="progress">${quiz.qs.map((_, i) => `<i class="${i <= quiz.step ? 'on' : ''}"></i>`).join('')}</div>
@@ -572,8 +649,8 @@ function decideView() {
       <div class="options">${q.options.map((o, i) => `<button class="option" style="--i:${i}" data-ans="${o.v}"><b>${esc(o.label)}</b><small>${esc(o.hint)}</small></button>`).join('')}</div>
       <button class="btn ghost" data-act="quit">Cancelar</button></div>`;
   }
-  if (!s || s.status === 'closed') return `<section class="hero tiffany">${reelArt()}<h1>Vamos assistir o quê?</h1>
-      <p>${solo() ? 'Escolha o modo, responda as perguntas e receba até 8 opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.' : 'Escolham o modo, respondam as perguntas e recebam até 8 opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.'}</p></section>
+  if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<h1>Vamos assistir o quê?</h1>
+      <p>${solo() ? 'Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.' : 'Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.'}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
       ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}`;
 
@@ -591,7 +668,7 @@ function decideView() {
   const left = s.candidates.filter(c => !mine.has(key(c)));
   const p = partner();
   const pDone = p ? state.votes.filter(v => v.user_id === p.id).length : 0;
-  const prog = p ? `<p class="partner-progress"><span class="dot" style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#2a1a12;background:${esc(p.color)}">${esc(initial(p))}</span>${esc(first(p))} votou em ${pDone} de ${s.candidates.length}</p>` : '';
+  const prog = p ? `<p class="partner-progress"><span class="dot" style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#2a1a12;background:${esc(p.color)}">${face(p)}</span>${esc(first(p))} votou em ${pDone} de ${s.candidates.length}</p>` : '';
   if (!left.length) return `<div class="empty-state">${reelArt('')}<h2>${p && pDone < s.candidates.length ? 'Esperando ' + esc(first(p)) : 'Sem match dessa vez'}</h2>
       <p>${p && pDone < s.candidates.length ? 'Assim que der um sim igual ao seu, aparece aqui.' : 'Nenhum filme ganhou sim dos dois. Bora mais uma rodada?'}</p>${prog}
       <button class="btn dark" data-act="again">Nova rodada</button></div>`;
@@ -653,13 +730,13 @@ function renderTabs(r) {
   const people = [me(), partner()].filter(Boolean);
   const m0 = me();
   const cur = r.name === 'person' ? (r.id === state.user.id ? 'me' : 'amigos') : r.name;
-  $('#tabs').innerHTML = `<a href="#/u/${esc(m0.id)}" aria-current="${cur === 'me' ? 'page' : 'false'}"><i class="dot" style="background:${esc(m0.color)}">${esc(initial(m0))}</i><span>${esc(first(m0))}</span></a>`
+  $('#tabs').innerHTML = `<a href="#/u/${esc(m0.id)}" aria-current="${cur === 'me' ? 'page' : 'false'}"><i class="dot" style="background:${esc(m0.color)}">${face(m0)}</i><span>${esc(first(m0))}</span></a>`
     + `<a href="#/amigos" aria-current="${cur === 'amigos' ? 'page' : 'false'}">${ICON.amigos}<span>Amigos</span></a>`
     + (people.length > 1 ? `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>${esc(people.map(initial).join(' + '))}</span></a>`
       : `<a href="#/juntos" class="invite-tab" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.par}<span>Par</span></a>`)
     + `<a href="#/lista" aria-current="${cur === 'lista' ? 'page' : 'false'}">${ICON.lista}<span>Lista</span></a>`
     + `<a href="#/decidir" aria-current="${cur === 'decidir' ? 'page' : 'false'}">${ICON.decidir}<span>O que ver?</span></a>`;
-  const m = me(); const b = $('#btn-me'); b.textContent = initial(m); b.style.background = m.color;
+  const m = me(); const b = $('#btn-me'); b.innerHTML = face(m); b.style.background = m.color;
 }
 
 let lastRoute = '', lastMatch = '';
@@ -691,14 +768,14 @@ view.addEventListener('click', async e => {
   const chip = t.closest('.chip'); if (chip) { filters[chip.parentElement.dataset.filter] = chip.dataset.v; return render(); }
   const vote = t.closest('[data-vote]'); if (vote) return castVote(vote.dataset.vote === '1');
   const mode = t.closest('[data-mode]');
-  if (mode) { quiz = { mode: mode.dataset.mode, qs: questionsFor(mode.dataset.mode), step: 0, answers: { mode: mode.dataset.mode } }; lastRoute = ''; return render(); }
+  if (mode) { quiz = { mode: mode.dataset.mode, qs: questionsFor(mode.dataset.mode), step: 0, answers: { mode: mode.dataset.mode, ...presetFor(mode.dataset.mode) } }; lastRoute = ''; return render(); }
   const ans = t.closest('[data-ans]');
   if (ans && quiz) {
     quiz.answers[quiz.qs[quiz.step].id] = ans.dataset.ans;
     if (quiz.step < quiz.qs.length - 1) { quiz.step++; lastRoute = ''; return render(); }
     quiz.step = 'loading'; render();
     try {
-      const cands = await buildCandidates(quiz.answers);
+      const cands = await buildCandidates(quiz.answers, prefs.foco ? 5 : 8);
       if (!cands.length) { quiz = null; toast('Não achei opções. Tenta outras respostas?'); return render(); }
       await decide.start(quiz.answers, cands);
     } catch (err) { fail(err); }
@@ -707,6 +784,8 @@ view.addEventListener('click', async e => {
   const acc = t.closest('[data-accept]'); if (acc) { await friends.accept(acc.dataset.accept).catch(fail); return toast('Agora vocês são amigos'); }
   const dec = t.closest('[data-decline]'); if (dec) { await friends.remove(dec.dataset.decline).catch(fail); return; }
   const act = t.closest('[data-act]')?.dataset.act;
+  if (act === 'me') return meSheet();
+  if (act === 'log-chosen') { const c = state.session?.candidates?.find(x => key(x) === state.session.chosen); return c && logSheet(c, null, state.members.length > 1 ? 'together' : undefined); }
   if (act === 'copy-pair') { const c = state.couple.invite_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
   if (act === 'copy-code') { const c = demo ? demoCtl.myCode() : me().friend_code; return navigator.clipboard?.writeText(c).then(() => toast('Código copiado'), () => toast('Seu código: ' + c)); }
   if (act === 'search') return searchSheet();
