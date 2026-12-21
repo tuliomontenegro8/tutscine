@@ -8,11 +8,11 @@ import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
 
-const MODE: Record<string, string> = { kickinho: 'Modo Kickinho', cafezinho: 'Modo Cafezinho', pendulo: 'Modo Pêndulo' };
-const text = (who: string, a: any) => {
+const MODE: Record<string, string> = { kickinho: 'Modo Kickinho', cafezinho: 'Modo Cafezinho', pendulo: 'Modo Pêndulo', debuenas: 'Modo Tô de Buenas', advogada: 'Modo Advogada' };
+const text = (who: string, a: any, blind = false) => {
   const t = a.payload?.title ?? '';
   switch (a.kind) {
-    case 'entry': return { body: `${who} registrou ${t}`, url: './#/amigos' };
+    case 'entry': return blind ? { body: `${who} deu nota para ${t}. Dá a sua pra revelar!`, url: './#/juntos' } : { body: `${who} registrou ${t}`, url: './#/amigos' };
     case 'watch': return { body: `${who} pôs ${t} na lista`, url: './#/lista' };
     case 'round': return { body: `${who} começou uma rodada no ${MODE[a.payload?.mode] ?? 'O que ver?'}. Vem votar!`, url: './#/decidir' };
     case 'match': return { body: `Deu match: ${t}`, url: './#/decidir' };
@@ -29,8 +29,15 @@ Deno.serve(async req => {
   const ids = (members ?? []).map(m => m.user_id);
   if (!ids.length) return new Response('ninguém para avisar');
   const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', ids);
-  const msg = JSON.stringify({ title: 'Tutscine', ...text((who?.display_name ?? 'Alguém').split(' ')[0], a) });
-  await Promise.all((subs ?? []).map(s => webpush.sendNotification(s.subscription, msg).catch(async (e: any) => {
+  const name = (who?.display_name ?? 'Alguém').split(' ')[0];
+  // Nota às cegas: se quem recebe ainda não avaliou o mesmo título visto juntos, convida a revelar
+  const p = a.payload ?? {};
+  const pending = new Set<string>();
+  if (a.kind === 'entry' && p.together && p.tmdb_id) {
+    const { data: done } = await db.from('entries').select('user_id').in('user_id', ids).eq('tmdb_id', p.tmdb_id).eq('media_type', p.media_type);
+    ids.filter(id => !(done ?? []).some(d => d.user_id === id)).forEach(id => pending.add(id));
+  }
+  await Promise.all((subs ?? []).map(s => webpush.sendNotification(s.subscription, JSON.stringify({ title: 'Tutscine', ...text(name, a, pending.has(s.user_id)) })).catch(async (e: any) => {
     if (e.statusCode === 404 || e.statusCode === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); // celular desinscrito
   })));
   return new Response('ok');

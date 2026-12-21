@@ -406,6 +406,7 @@ function meSheet() {
   const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
   openSheet(`${head('Você')}
     <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver?. Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
+    <button class="btn ghost block" id="me-push" style="margin:0 0 16px">🔔 Avisos no celular</button>
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
@@ -425,6 +426,7 @@ function meSheet() {
       ${partner() ? `<button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button>` : ''}<button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
     ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
+    $('#me-push', s).onclick = () => { closeSheet(); setTimeout(activitySheet, 250); };
     $('#leave', s)?.addEventListener('click', leaveSheet);
     let color = m.color, avatar = m.avatar || 'letra';
     $('#colors', s).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; color = b.dataset.c; $$('#colors button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); $$('#stk button', s).forEach(x => x.style.background = color); };
@@ -548,7 +550,7 @@ function activitySheet() {
     ${list.length ? `<div class="feed">${list.map((a, i) => `<button class="feed-item" style="--i:${i}" data-kind="${esc(a.kind)}"><span class="face sm" style="background:${esc(person(a.actor)?.color || '#0abab5')}">${face(person(a.actor))}</span><span>${esc(activityText(a))}<small>${ago(a.created_at)}</small></span></button>`).join('')}</div>`
     : '<p class="muted">Nada novo por aqui. Quando a outra pessoa registrar um filme, mexer na lista ou começar uma rodada, aparece aqui.</p>'}
     <div class="push-box">${canPush ? '<button class="btn dark block" id="push-on">Receber avisos no celular</button><p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'
-      : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : 'Notificações no celular ainda não configuradas.'}</p>`}</div>`, s => {
+      : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : !VAPID_PUBLIC_KEY ? 'Notificações no celular ainda não configuradas.' : 'Para receber avisos no celular: no iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o Tutscine por lá. No Android, use o Chrome.'}</p>`}</div>`, s => {
     $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', entry: '#/amigos' }[b.dataset.kind] || '#/'); });
     const pb = $('#push-on', s); if (pb) pb.onclick = async () => { try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste celular.'); pb.remove(); } catch (e) { toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); } };
   });

@@ -279,7 +279,7 @@ begin
   if tg_table_name = 'entries' then
     if new.private then return new; end if;
     select couple_id into c from couple_members where user_id = new.user_id limit 1;
-    k := 'entry'; p := jsonb_build_object('title', new.title, 'rating', new.rating);
+    k := 'entry'; p := jsonb_build_object('title', new.title, 'rating', new.rating, 'tmdb_id', new.tmdb_id, 'media_type', new.media_type, 'together', new.together);
   elsif tg_table_name = 'watchlist' then
     c := new.couple_id; k := 'watch'; p := jsonb_build_object('title', new.title);
   elsif tg_table_name = 'decide_sessions' then

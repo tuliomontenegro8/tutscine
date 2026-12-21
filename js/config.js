@@ -6,4 +6,4 @@ export const TMDB_TOKEN = '63796a0a301c5020083a11a15c85d899';
 export const TMDB_LANG = 'pt-BR';
 export const TMDB_REGION = 'BR';
 // Chave pública para notificações no celular (gerada no passo de notificações). Vazia = sem notificação.
-export const VAPID_PUBLIC_KEY = '';
+export const VAPID_PUBLIC_KEY = 'BO9dmBXcads-JuAUWQcEPZ6PlVZ052B-guOuvJK2lircOdyN1nmLajsLsfF1l_Pl_tWV006uPvNnrnZR5R1UxAY';
