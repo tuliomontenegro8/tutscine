@@ -193,6 +193,7 @@ export const decide = {
   vote: (item_key, vote) => sb.from('decide_votes').upsert(
     { session_id: state.session.id, ...base(), user_id: state.user.id, item_key, vote },
     { onConflict: 'session_id,user_id,item_key' }).then(must).then(refresh),
+  unvote: item_key => sb.from('decide_votes').delete().eq('session_id', state.session.id).eq('user_id', state.user.id).eq('item_key', item_key).then(must).then(refresh),
   finish: (status, chosen) => sb.from('decide_sessions').update({ status, chosen }).eq('id', state.session.id).then(must).then(refresh),
 };
 

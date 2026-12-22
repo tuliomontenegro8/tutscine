@@ -195,7 +195,7 @@ export function installDemo() {
     db.session = { id: uid(), couple_id: 'c1', created_by: db.me, answers, candidates, status: 'open', chosen: null, created_at: new Date().toISOString() };
     db.votes = [];
     const p = partner(), s = db.session.id;
-    candidates.forEach((c, n) => setTimeout(() => {
+    if (p) candidates.forEach((c, n) => setTimeout(() => {
       if (!db.session || db.session.id !== s) return;
       db.votes.push({ session_id: s, couple_id: 'c1', user_id: p, item_key: `${c.media_type}:${c.tmdb_id}`, vote: n % 3 !== 1 });
       sync();
@@ -212,6 +212,7 @@ export function installDemo() {
     db.votes.push({ session_id: db.session.id, couple_id: 'c1', user_id: db.me, item_key, vote });
     sync();
   };
+  decide.unvote = async item_key => { db.votes = db.votes.filter(v => !(v.user_id === db.me && v.item_key === item_key)); sync(); };
   decide.finish = async (status, chosen) => { Object.assign(db.session, { status, chosen }); sync(); };
 
   movies.search = async q => { await wait(200); const s = q.toLowerCase(); return C.filter(c => c.title.toLowerCase().includes(s)); };

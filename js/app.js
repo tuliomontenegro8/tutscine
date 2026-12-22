@@ -865,54 +865,65 @@ function decideView() {
 
   const m = matches(s, state.votes, ms);
   const chosen = s.status === 'matched' ? s.chosen : null;
-  if (chosen || m.length) {
-    const c = chosen || m[0];
-    return `<div class="match">${poster(c, 'w500')}<h1>${chosen || ms.length < 2 ? 'Escolhido!' : 'Deu match!'}</h1>
+  if (chosen) {
+    const c = chosen;
+    return `<div class="match">${poster(c, 'w500')}<h1>${ms.length < 2 ? 'Escolhido!' : 'Deu match!'}</h1>
       <h2>${esc(c.title)}</h2><p class="muted">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}</p>
-      ${m.length > 1 && !chosen ? `<p class="small muted">Vocês também combinaram em: ${m.slice(1).map(x => esc(x.title)).join(', ')}</p>` : ''}
-      <div class="btns" style="width:100%;max-width:420px">${chosen ? '' : '<button class="btn" data-act="pick">Bora assistir</button>'}<button class="btn ghost" data-act="details">Detalhes</button></div>
+      <div class="btns" style="width:100%;max-width:420px"><button class="btn ghost" data-act="details">Detalhes</button><button class="btn ghost" data-act="reopen">Voltar às opções</button></div>
       <button class="btn dark block" data-act="again" style="max-width:420px">Nova rodada</button></div>`;
   }
-  const mine = new Set(state.votes.filter(v => v.user_id === state.user.id).map(v => v.item_key));
-  const left = s.candidates.filter(c => !mine.has(key(c)));
+  // Todas as opções de uma vez: a pessoa olha com calma, curte ou descarta, e pode mudar de ideia
+  const myVote = k => state.votes.find(v => v.user_id === state.user.id && v.item_key === k)?.vote;
+  const isMatch = new Set(m.map(key));
   const p = partner();
-  const pDone = p ? state.votes.filter(v => v.user_id === p.id).length : 0;
-  const prog = p ? `<p class="partner-progress"><span class="dot" style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#2a1a12;background:${esc(p.color)}">${face(p)}</span>${esc(first(p))} votou em ${pDone} de ${s.candidates.length}</p>` : '';
-  if (!left.length) return `<div class="empty-state">${emptyArt()}<h2>${p && pDone < s.candidates.length ? 'Esperando ' + esc(first(p)) : 'Sem match dessa vez'}</h2>
-      <p>${p && pDone < s.candidates.length ? 'Assim que der um sim igual ao seu, aparece aqui.' : 'Nenhum filme ganhou sim dos dois. Bora mais uma rodada?'}</p>${prog}
-      <button class="btn dark" data-act="again">Nova rodada</button></div>`;
-  return `<p class="muted small" style="text-align:center">${s.candidates.length - left.length + 1} de ${s.candidates.length} · arraste ou use os botões</p>
-    <div class="deck" id="deck">${left.slice(0, 2).reverse().map((c, i, a) => `<div class="swipe ${i < a.length - 1 ? 'back' : ''}" data-k="${esc(key(c))}">
-      ${img(c.poster_path, 'w500') ? `<img src="${esc(img(c.poster_path, 'w500'))}" alt="">` : `<div class="ph" style="background:linear-gradient(160deg,hsl(${hue(c.tmdb_id)} 62% 62%),hsl(${(hue(c.tmdb_id) + 40) % 360} 55% 34%));color:#fff">${esc(c.title)}</div>`}
-      <span class="stamp yes">SIM</span><span class="stamp no">NÃO</span>
-      <div class="info"><h2>${esc(c.title)}</h2><p class="small" style="opacity:.8;margin-top:4px">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>${c.overview ? `<p>${esc(c.overview)}</p>` : ''}</div>
-    </div>`).join('')}</div>
-    <div class="swipe-btns"><button class="round" data-vote="0" aria-label="Não"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
-      <button class="round yes" data-vote="1" aria-label="Sim"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg></button></div>
-    ${prog}`;
+  const liked = s.candidates.filter(c => myVote(key(c)) === true).length;
+  const pDone = p ? new Set(state.votes.filter(v => v.user_id === p.id).map(v => v.item_key)).size : 0;
+  const alone = ms.length < 2;
+  const pool = alone ? s.candidates.filter(c => myVote(key(c)) === true) : m;
+  const head = alone
+    ? `<h1>Escolha com calma</h1><p class="muted">Curta quantos quiser com o ♥. Depois escolha um ou deixe a sorte decidir.</p>`
+    : `<h1>Escolham com calma</h1><p class="muted">Cada um curte quantos quiser no próprio celular. Onde os dois curtirem, aparece <b>Match</b>.</p>`;
+  return `<section class="pick-head">${head}
+      <div class="pick-stats"><span>Você curtiu <b>${liked}</b> de ${s.candidates.length}</span>${p ? `<span class="pp"><span class="dot" style="background:${esc(p.color)}">${face(p)}</span>${esc(first(p))} já olhou ${pDone} de ${s.candidates.length}</span>` : ''}${!alone ? `<span>Matches: <b>${m.length}</b></span>` : ''}</div>
+      ${pool.length > 1 ? `<button class="btn" data-act="lucky">🎲 Sortear entre ${alone ? 'os curtidos' : 'os matches'} (${pool.length})</button>` : ''}
+    </section>
+    <div class="pick-grid">${s.candidates.map((c, i) => {
+      const k = key(c), v = myVote(k), mt = isMatch.has(k);
+      const can = alone ? v === true : mt;
+      return `<article class="pick ${v === true ? 'liked' : v === false ? 'nope' : ''} ${mt && !alone ? 'is-match' : ''}" style="--i:${i}">
+        <button class="pick-poster" data-pick-info="${esc(k)}" aria-label="Detalhes de ${esc(c.title)}">${poster(c, 'w342')}${mt && !alone ? '<span class="match-badge">Match!</span>' : ''}</button>
+        <div class="pick-body"><h3>${esc(c.title)}</h3>
+          <p class="small muted">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>
+          ${c.overview ? `<p class="pick-ov">${esc(c.overview)}</p>` : ''}
+          <div class="pick-btns"><button class="round sm" data-pv="0" data-k="${esc(k)}" aria-pressed="${v === false}" aria-label="Não"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+            <button class="round sm yes" data-pv="1" data-k="${esc(k)}" aria-pressed="${v === true}" aria-label="Curti"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg></button>
+            ${can ? `<button class="btn sm" data-choose="${esc(k)}">Bora esse!</button>` : ''}</div>
+        </div></article>`;
+    }).join('')}</div>
+    <button class="btn dark block" data-act="again" style="margin-top:18px">Nova rodada</button>`;
 }
 
-let voting = false;
-async function castVote(yes) {
-  const card = $('#deck .swipe:not(.back)'); if (!card || voting) return;
-  voting = true;
-  card.style.transition = 'transform .35s ease, opacity .35s';
-  card.style.transform = `translateX(${yes ? 130 : -130}%) rotate(${yes ? 18 : -18}deg)`;
-  card.style.opacity = '0';
-  try { await new Promise(r => setTimeout(r, 260)); await decide.vote(card.dataset.k, yes); } catch (e) { fail(e); } finally { voting = false; render(); }
+let lastMatches = 0;
+async function setVote(k, yes) {
+  const cur = state.votes.find(v => v.user_id === state.user.id && v.item_key === k)?.vote;
+  try { if (cur === yes) await decide.unvote(k); else await decide.vote(k, yes); } catch (e) { fail(e); }
 }
-function bindDeck() {
-  const card = $('#deck .swipe:not(.back)'); if (!card) return;
-  let x0 = null, dx = 0;
-  card.addEventListener('pointerdown', e => { x0 = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
-  card.addEventListener('pointermove', e => {
-    if (x0 == null) return; dx = e.clientX - x0;
-    card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
-    $('.stamp.yes', card).style.opacity = Math.max(0, dx / 110); $('.stamp.no', card).style.opacity = Math.max(0, -dx / 110);
-  });
-  const end = () => { if (x0 == null) return; x0 = null; if (Math.abs(dx) > 100) castVote(dx > 0); else { card.style.transition = 'transform .3s var(--ease)'; card.style.transform = ''; $$('.stamp', card).forEach(s => s.style.opacity = 0); } };
-  card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+async function choose(c) {
+  await decide.finish('matched', c).catch(fail);
+  confetti(); toast('Pipoca na mão!');
 }
+view.addEventListener('click', e => {
+  const pv = e.target.closest('[data-pv]'); if (pv) return setVote(pv.dataset.k, pv.dataset.pv === '1');
+  const ch = e.target.closest('[data-choose]'); if (ch) return choose(state.session.candidates.find(c => key(c) === ch.dataset.choose));
+  const pi = e.target.closest('[data-pick-info]'); if (pi) return titleSheet(state.session.candidates.find(c => key(c) === pi.dataset.pickInfo));
+});
+// Comemora quando aparece um match novo
+subscribe(() => {
+  const s = state.session; if (!s || s.status !== 'open' || state.members.length < 2) { lastMatches = 0; return; }
+  const n = matches(s, state.votes, state.members).length;
+  if (n > lastMatches && location.hash.startsWith('#/decidir')) { confetti(); toast(n === 1 ? 'Deu match!' : `Mais um match! Agora são ${n}.`); }
+  lastMatches = n;
+});
 function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = document.createElement('div'); c.className = 'confetti';
@@ -948,10 +959,9 @@ function renderTabs(r) {
   const m = me(); const b = $('#btn-me'); b.innerHTML = face(m); b.style.background = m.color;
 }
 
-let lastRoute = '', lastMatch = '';
+let lastRoute = '';
 function render() {
   if (!state.couple) return;
-  if (voting) return;
   const r = route();
   renderTabs(r);
   renderBell();
@@ -960,13 +970,6 @@ function render() {
   view.innerHTML = html;
   if ($('#recs')) fillRecs();
   if (sig !== lastRoute) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); scrollTo(0, 0); lastRoute = sig; }
-  if (r.name === 'decidir') {
-    bindDeck();
-    const m = matches(state.session, state.votes, state.members);
-    const sig2 = state.session && m.length ? state.session.id + m[0].tmdb_id : '';
-    if (sig2 && sig2 !== lastMatch) confetti();
-    lastMatch = sig2;
-  }
 }
 
 view.addEventListener('click', async e => {
@@ -976,7 +979,6 @@ view.addEventListener('click', async e => {
   const duo = t.closest('[data-duo]'); if (duo) return coupleSheet(togetherItems().find(x => key(x) === duo.dataset.duo));
   const w = t.closest('[data-watch]'); if (w) return watchSheet(state.watch.find(x => x.id === w.dataset.watch));
   const chip = t.closest('.chip'); if (chip) { filters[chip.parentElement.dataset.filter] = chip.dataset.v; return render(); }
-  const vote = t.closest('[data-vote]'); if (vote) return castVote(vote.dataset.vote === '1');
   const mode = t.closest('[data-mode]');
   if (mode) { quiz = { mode: mode.dataset.mode, qs: questionsFor(mode.dataset.mode), step: 0, answers: { mode: mode.dataset.mode, ...presetFor(mode.dataset.mode) } }; lastRoute = ''; return render(); }
   const ans = t.closest('[data-ans]');
@@ -1007,8 +1009,9 @@ view.addEventListener('click', async e => {
   if (act === 'again') { if (state.session) await decide.finish('closed', state.session.chosen).catch(fail); quiz = null; lastRoute = ''; return render(); }
   if (act === 'custom') return customSheet();
   if (act === 'quit') { quiz = null; return render(); }
-  if (act === 'pick') { const m = matches(state.session, state.votes, state.members)[0]; await decide.finish('matched', m).catch(fail); toast('Pipoca na mão!'); }
-  if (act === 'details') { const s = state.session; const c = s.chosen || matches(s, state.votes, state.members)[0]; return titleSheet(c); }
+  if (act === 'lucky') { const s = state.session; const pool = state.members.length < 2 ? s.candidates.filter(c => state.votes.some(v => v.user_id === state.user.id && v.item_key === key(c) && v.vote)) : matches(s, state.votes, state.members); if (pool.length) return choose(pool[Math.floor(Math.random() * pool.length)]); }
+  if (act === 'reopen') { await decide.finish('open', null).catch(fail); return; }
+  if (act === 'details') return titleSheet(state.session.chosen);
 });
 async function paired() { await loadCouple(); go('#/juntos'); render(); confetti(); setTimeout(() => toast(`Conectados! A aba ${state.couple.name} é de vocês.`), 400); }
 view.addEventListener('submit', async e => {
