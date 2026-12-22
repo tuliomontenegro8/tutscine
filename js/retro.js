@@ -16,7 +16,7 @@ const topOf = obj => Object.entries(obj).sort((a, b) => b[1] - a[1])[0];
 export function computeRetro({ year, couple, blind }) {
   const me = state.members.find(m => m.id === state.user.id) || { id: state.user.id, display_name: '' };
   const pa = couple ? state.members.find(m => m.id !== state.user.id) : null;
-  const ent = state.entries.filter(e => inYear(e.watched_on, year) && (e.user_id === me.id || (pa && e.user_id === pa.id && !blind(e))));
+  const ent = state.entries.filter(e => inYear(e.watched_on || String(e.created_at || '').slice(0, 10), year) && (e.user_id === me.id || (pa && e.user_id === pa.id && !blind(e))));
   const mine = ent.filter(e => e.user_id === me.id);
   const theirs = pa ? ent.filter(e => e.user_id === pa.id) : [];
   const S = [];
@@ -25,7 +25,7 @@ export function computeRetro({ year, couple, blind }) {
   if (couple && pa) {
     const shared = state.shared.filter(s => inYear(s.watched_on, year));
     const together = new Map();
-    ent.filter(e => e.together).forEach(e => { const k = key(e); const it = together.get(k) || { title: e.title, poster_path: e.poster_path, media_type: e.media_type, tmdb_id: e.tmdb_id, when: e.watched_on }; it[e.user_id === me.id ? 'a' : 'b'] = e; together.set(k, it); });
+    ent.filter(e => e.together).forEach(e => { const k = key(e); const it = together.get(k) || { title: e.title, poster_path: e.poster_path, media_type: e.media_type, tmdb_id: e.tmdb_id, when: e.watched_on || String(e.created_at || '').slice(0, 10) }; it[e.user_id === me.id ? 'a' : 'b'] = e; together.set(k, it); });
     shared.forEach(s => { const k = key(s); const it = together.get(k) || { title: s.title, poster_path: s.poster_path, media_type: s.media_type, tmdb_id: s.tmdb_id, when: s.watched_on }; it.s = s; together.set(k, it); });
     const tg = [...together.values()];
     const films = tg.filter(t => t.media_type === 'movie').length, series = tg.length - films;
@@ -62,7 +62,7 @@ export function computeRetro({ year, couple, blind }) {
     if (!mine.length) { S.push({ kind: 'big', big: '0', title: 'filmes ' + label, sub: 'Registre o que você assistir e volte aqui depois.' }); return S; }
     const films = mine.filter(e => e.media_type === 'movie').length;
     S.push({ kind: 'big', big: String(mine.length), title: `títulos ${label}`, sub: `${mix(films, mine.length - films)}.` });
-    const byMonth = {}; mine.forEach(e => { const m = +String(e.watched_on || '').slice(5, 7); if (m) byMonth[m] = (byMonth[m] || 0) + 1; });
+    const byMonth = {}; mine.forEach(e => { const m = +String(e.watched_on || e.created_at || '').slice(5, 7); if (m) byMonth[m] = (byMonth[m] || 0) + 1; });
     const bm = topOf(byMonth);
     if (bm && bm[1] > 1) S.push({ kind: 'big', big: MESES[bm[0] - 1], title: 'foi o seu mês mais cinéfilo', sub: `${bm[1]} títulos.` });
     const rated = mine.filter(e => e.rating != null).sort((a, b) => b.rating - a.rating);

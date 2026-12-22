@@ -212,6 +212,20 @@ p { margin: 0; }
 @keyframes wobble { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 @keyframes found { to { transform: scale(1.8) translateY(-30px); opacity: 0; } }
 .foco .festa-fire .fl, .foco .bandeirinhas i, .foco .egg { animation: none !important; }
+input:disabled { opacity: .45; }
+.sortby { display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 14px; color: var(--muted); margin: 4px 0 6px; }
+.sortby select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 8px 10px; font: inherit; font-weight: 600; }
+.pub { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.pub-n { color: var(--caramel-ink); font-weight: 800; }
+.to-recs { display: flex; gap: 14px; align-items: center; margin-top: 18px; padding: 16px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); text-decoration: none; color: var(--ink); }
+.to-recs svg { width: 34px; height: 34px; color: var(--tiffany-ink); flex: none; }
+.to-recs span { display: grid; gap: 2px; }
+.to-recs small { color: var(--muted); font-size: 14px; }
+.rec-grid { display: grid; gap: 14px 12px; grid-template-columns: repeat(auto-fill, minmax(min(46%, 150px), 1fr)); }
+.rec-grid .rec { animation-delay: calc(var(--i) * 30ms); }
+.rec-card { display: grid; gap: 6px; border: 0; background: none; padding: 0; text-align: left; color: var(--ink); animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 40ms); }
+.rec-card b { font-size: 15px; line-height: 1.2; }
+.rec-card small { color: var(--tiffany-ink); font-weight: 700; font-size: 12.5px; }
 .perks { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .perk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
   animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }
@@ -238,10 +252,10 @@ main { padding: 6px var(--gut) calc(110px + var(--bottom)); max-width: 1100px; m
 
 /* Abas de baixo */
 .tabs { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + var(--bottom)); z-index: 10;
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; width: min(560px, calc(100% - 20px));
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; width: min(620px, calc(100% - 16px));
   padding: 6px; border-radius: 26px; background: var(--panel); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .5); }
 .tabs a { display: grid; justify-items: center; gap: 2px; padding: 7px 2px 6px; border-radius: 20px; text-decoration: none;
-  color: #cbb6a5; font-size: 12px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; text-align: center; transition: background .25s, color .25s; }
+  color: #cbb6a5; font-size: 11.5px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; text-align: center; transition: background .25s, color .25s; }
 .tabs a svg { width: 24px; height: 24px; }
 .tabs a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs a[aria-current="page"] { background: var(--tiffany); color: var(--espresso); }

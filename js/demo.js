@@ -119,7 +119,7 @@ function sync() {
   // Imita as regras do banco: vejo o meu, o do par e o dos amigos aceitos, menos o "só pra mim"
   const fr = (db.friends || []).filter(f => f.status === 'accepted').map(f => f.id);
   const visible = e => e.user_id === db.me || (!e.private && ((db.members || []).some(m => m.id === e.user_id) || fr.includes(e.user_id)));
-  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => b.watched_on.localeCompare(a.watched_on)), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [], alerts: (db.alerts || []).filter(a => a.user_id === db.me) });
+  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => String(b.watched_on || '').localeCompare(String(a.watched_on || ''))), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [], alerts: (db.alerts || []).filter(a => a.user_id === db.me) });
   emit();
 }
 const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));

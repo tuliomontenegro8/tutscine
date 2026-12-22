@@ -66,7 +66,7 @@ create table if not exists public.entries (
   private boolean not null default false,       -- "só pra mim": não aparece para o par nem para amigos
   season_ratings jsonb not null default '{}',   -- séries: {"1": 8.5, "2": 9}
   progress jsonb,                               -- séries: {"season":2,"episode":5,"status":"watching"|"done"|"dropped"}
-  watched_on date not null default current_date,
+  watched_on date default current_date,           -- pode ficar vazio ("não lembro")
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, media_type, tmdb_id)
@@ -412,3 +412,6 @@ begin
   on conflict (id) do nothing;
   return new;
 end $$;
+
+alter table public.entries alter column watched_on drop not null;
+alter table public.shared_reviews alter column watched_on drop not null;

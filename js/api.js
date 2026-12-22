@@ -78,7 +78,7 @@ export async function refresh() {
   const [members, entries, shared, watch, interest, sessions, fr, activity] = await Promise.all([
     sb.from('couple_members').select('user_id, joined_at').eq('couple_id', c).order('joined_at'),
     // O banco já devolve só o que posso ver: o meu, o do par e o dos amigos (menos o "só pra mim")
-    sb.from('entries').select('*').order('watched_on', { ascending: false }).order('created_at', { ascending: false }),
+    sb.from('entries').select('*').order('watched_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }),
     sb.from('shared_reviews').select('*').eq('couple_id', c),
     sb.from('watchlist').select('*').eq('couple_id', c).order('created_at', { ascending: false }),
     sb.from('watch_interest').select('*').eq('couple_id', c),

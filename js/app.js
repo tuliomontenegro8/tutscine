@@ -103,6 +103,7 @@ function nudgeBox() {
   return `<section class="nudges"><p class="carinho">${esc(CARINHO[day % CARINHO.length])}</p>
     ${items.map(n => `<div class="nudge"><span>${esc(n.t)}</span>${n.a}</div>`).join('')}</section>`;
 }
+const pub = v => `<b class="pub-n">★ ${(Math.round(v * 10) / 10).toFixed(1).replace('.', ',')}</b>`;
 const fmt = r => r == null ? '–' : (Math.round(r * 10) / 10).toString().replace('.', ',');
 const avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const kind = t => t.media_type === 'tv' ? 'Série' : 'Filme';
@@ -192,6 +193,7 @@ async function titleSheet(t) {
       <div class="meta"><h2>${esc(d.title)}</h2>
         <p class="muted">${[d.year, d.runtime ? d.runtime + ' min' : '', d.seasons ? d.seasons + ' temporadas' : ''].filter(Boolean).map(esc).join(' · ')}</p>
         ${d.genres?.length ? `<p class="small muted">${d.genres.map(esc).join(', ')}</p>` : ''}
+        ${d.vote ? `<p class="pub" title="Média de quem avaliou no TMDB, o público geral">${pub(d.vote)}<span>nota do público</span></p>` : ''}
         ${others.map(e => `<div class="row" style="display:flex;gap:8px;align-items:center">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="small"><b>${esc(first(person(e.user_id)))}</b>${blind(e) ? ' · às cegas' : e.progress ? ' · ' + esc(progressText(e.progress)) : ''}</span></div>`).join('')}
       </div>
       ${d.media_type === 'tv' ? `<div class="overview">${evolution(d, d.season_list)}</div>` : ''}
@@ -271,11 +273,14 @@ function logSheet(t, entry, after) {
       ${tagsHTML}
       <label class="switch"><span>Vimos juntos</span><input type="checkbox" id="together" ${entry?.together || after === 'together' ? 'checked' : ''}></label>
       <label class="switch"><span>Só pra mim<small>${p ? esc(first(p)) + ' e seus amigos não veem' : 'seus amigos não veem'}</small></span><input type="checkbox" id="private" ${entry?.private ? 'checked' : ''}></label>
-      <label class="f">Quando<input type="date" id="watched" value="${esc(entry?.watched_on || localToday())}"></label>
+      <div class="f"><span style="font-weight:600;font-size:15px">Quando você assistiu?</span>
+        <input type="date" id="watched" value="${esc(entry ? entry.watched_on || '' : localToday())}" ${entry && !entry.watched_on ? 'disabled' : ''}>
+        <label class="check"><input type="checkbox" id="nodate" ${entry && !entry.watched_on ? 'checked' : ''}><span>Não lembro a data</span></label></div>
       <button class="btn block" id="save">Salvar</button>
       ${entry ? '<button type="button" class="btn danger" id="del">Apagar meu registro</button>' : ''}
     </form>`, s => {
     const rate = rateSlider(s, entry?.rating), tags = tagEditor(s, entry?.tags || []);
+    $('#nodate', s).onchange = e => { const w = $('#watched', s); w.disabled = e.target.checked; if (!e.target.checked && !w.value) w.value = localToday(); };
     let overallTouched = entry?.rating != null;
     $('#rating', s).addEventListener('input', () => { overallTouched = true; });
     const sr = { ...(entry?.season_ratings || {}) };
@@ -299,7 +304,7 @@ function logSheet(t, entry, after) {
       const together = $('#together', s).checked;
       const partnerEntry = state.entries.find(x => p && x.user_id === p.id && key(x) === k);
       const wasBlind = !entry && together && partnerEntry && !partnerEntry.private;
-      const f = { rating: rate(), comment: $('#comment', s).value.trim(), tags: tags(), together, private: $('#private', s).checked, watched_on: $('#watched', s).value || localToday() };
+      const f = { rating: rate(), comment: $('#comment', s).value.trim(), tags: tags(), together, private: $('#private', s).checked, watched_on: $('#nodate', s).checked ? null : ($('#watched', s).value || null) };
       if (tv) Object.assign(f, { season_ratings: sr, progress: { season: +$('#pr-s', s).value || 1, episode: +$('#pr-e', s).value || 1, status } });
       try {
         await entries.save(t, f);
@@ -464,6 +469,29 @@ function meSheet() {
   });
 }
 
+/* ---------------- Aba "Pra você": indicações sem perguntas ---------------- */
+let recKind = 'tudo';
+function listPriority() {
+  const mineLv = w => state.interest.find(x => x.watch_id === w.id && x.user_id === state.user.id)?.level ?? 0;
+  const allLv = w => state.members.reduce((n, m) => n + (state.interest.find(x => x.watch_id === w.id && x.user_id === m.id)?.level ?? 0), 0);
+  return state.watch.filter(w => recKind === 'tudo' || w.media_type === recKind)
+    .map(w => ({ w, s: allLv(w) * 2 + mineLv(w) + (w.vote || 0) / 3 }))
+    .sort((a, b) => b.s - a.s).slice(0, 6)
+    .map(({ w }) => ({ ...w, why: state.members.length > 1 && state.members.every(m => (state.interest.find(x => x.watch_id === w.id && x.user_id === m.id)?.level ?? 0) >= 2) ? 'Os dois querem ver' : mineLv(w) >= 3 ? 'Você quer muito' : 'Está na sua lista' }));
+}
+function recsView() {
+  const top = listPriority();
+  return `<section class="hero tiffany">${heroArt()}<p class="eyebrow">Sem perguntas</p><h1>Pra você</h1>
+      <p>Indicações pelo que você deu nota alta, pela sua lista e pelo seu gosto. Quanto mais você avalia, melhor fica.</p></section>
+    <div class="chips" data-reckind>${[['tudo', 'Tudo'], ['movie', 'Filmes'], ['tv', 'Séries']].map(([v, l]) => `<button class="chip" data-rk="${v}" aria-pressed="${recKind === v}">${l}</button>`).join('')}</div>
+    ${top.length ? `<h2 class="sec">Da sua lista, comece por estes</h2>
+      <div class="rec-grid">${top.map((w, i) => `<button class="rec-card" style="--i:${i}" data-watch="${esc(w.id)}">${poster(w, 'w342')}<b>${esc(w.title)}</b><small>${esc(w.why)}</small></button>`).join('')}</div>` : ''}
+    <div class="recs-head" style="margin-top:22px"><h2 class="sec" style="margin:0">Novidades pra você</h2><button class="btn ghost" data-act="recs-more">Outras</button></div>
+    <div id="recs" class="rec-grid"><p class="muted small">Separando umas ideias…</p></div>
+    <button class="link" data-act="taste">${myTaste?.done ? 'Ajustar meu gosto' : 'Conte do que você gosta (1 minuto) e as indicações melhoram'}</button>`;
+}
+view.addEventListener('click', e => { const b = e.target.closest('[data-rk]'); if (b) { e.stopImmediatePropagation(); recKind = b.dataset.rk; recList = []; render(); } }, true);
+
 /* ---------------- Gosto e "Pra você" ---------------- */
 let myTaste = null;
 let recList = [];
@@ -471,11 +499,12 @@ async function fillRecs(fresh = false) {
   const box = $('#recs'); if (!box) return;
   if (fresh) box.innerHTML = '<p class="muted small">Buscando outras…</p>';
   try {
-    let list = await recommendations(myTaste, { fresh, limit: 14 });
+    const tk = recKind === 'tudo' ? myTaste : { ...(myTaste || {}), kind: recKind };
+    let list = await recommendations(tk, { fresh, limit: 18 });
     if (fresh && recList.length) { const old = new Set(recList.map(key)); const novos = list.filter(x => !old.has(key(x))); if (novos.length >= 4) list = novos; }
     recList = list;
     const b = $('#recs'); if (!b) return;
-    b.innerHTML = list.length ? list.map((x, i) => `<div class="rec" style="--i:${i}"><button class="rec-open" data-rec="${i}">${poster(x, 'w342')}<b>${esc(x.title)}</b><small>${esc(x.why)}</small></button><button class="rec-x" data-act="rec-hide" data-k="${esc(key(x))}" aria-label="Não me interessa">×</button></div>`).join('')
+    b.innerHTML = list.length ? list.map((x, i) => `<div class="rec" style="--i:${i}"><button class="rec-open" data-rec="${i}">${poster(x, 'w342')}<b>${esc(x.title)}</b><small>${x.vote ? pub(x.vote) + ' · ' : ''}${esc(x.why)}</small></button><button class="rec-x" data-act="rec-hide" data-k="${esc(key(x))}" aria-label="Não me interessa">×</button></div>`).join('')
       : '<p class="muted small">Dê nota para alguns filmes ou conte seu gosto que eu começo a sugerir.</p>';
   } catch (e) { console.warn(e); const b2 = $('#recs'); if (b2) b2.innerHTML = '<p class="muted small">Não consegui buscar sugestões agora.</p>'; }
 }
@@ -586,7 +615,7 @@ function passwordSheet() {
 /* ---------------- Datas comemorativas ---------------- */
 function applyFesta(greet = false) {
   const k = prefs.festaOff ? null : festaHoje();
-  if (!k) return stopFesta();
+  if (!k || !FESTAS[k]) return stopFesta();
   startFesta(k, { onEgg: n => { toast(n >= 3 ? '🐣 Achou os 3 ovinhos! Feliz Páscoa!' : `🥚 Achou ${n} de 3 ovinhos!`); if (n >= 3) confetti(); } });
   const tag = 'festa-' + k + '-' + new Date().toDateString();
   if (greet && !prefs[tag]) { setPref(tag, true); setTimeout(() => toast(FESTAS[k].msg), 1600); }
@@ -741,16 +770,26 @@ function personView(id) {
   const tagCount = {}; list.flatMap(e => e.tags).forEach(t => tagCount[t] = (tagCount[t] || 0) + 1);
   const tags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const f = filters[p.id] || 'todos';
-  const shown = list.filter(e => f === 'todos' || (f === 'movie' || f === 'tv' ? e.media_type === f : e.tags.includes(f)));
+  const so = sorts[p.id] || 'recentes';
+  const rt = e => blind(e) ? null : e.rating;
+  const SORT = {
+    recentes: (a, b) => String(b.watched_on || '').localeCompare(String(a.watched_on || '')) || String(b.created_at).localeCompare(String(a.created_at)),
+    maior: (a, b) => (rt(b) ?? -1) - (rt(a) ?? -1),
+    menor: (a, b) => (rt(a) ?? 99) - (rt(b) ?? 99),
+    az: (a, b) => a.title.localeCompare(b.title, 'pt-BR'),
+    antigos: (a, b) => String(a.watched_on || '9999').localeCompare(String(b.watched_on || '9999')),
+  };
+  const shown = list.filter(e => f === 'todos' || (f === 'movie' || f === 'tv' ? e.media_type === f : e.tags.includes(f))).sort(SORT[so] || SORT.recentes);
   return `${mine ? '' : '<a class="back" href="#/amigos">‹ Amigos</a>'}${mine ? nudgeBox() : ''}<section class="hero">
       ${heroArt()}
       <h1>${esc(spaceName(p))}</h1>
       <p>${mine ? 'Tudo o que você viu, com a sua nota, sem precisar concordar com ninguém. <button class="link inline" data-act="me">Renomear</button> · <button class="link inline" data-act="retro-me">Minha retrospectiva</button>' : `O que ${esc(first(p))} viu e achou.`}</p>
       <div class="stats"><div><b>${list.length}</b><small>vistos</small></div><div><b>${fmt(avg(rated))}</b><small>nota média</small></div>${state.members.length > 1 ? `<div><b>${list.filter(e => e.together).length}</b><small>vistos juntos</small></div>` : ''}${tags[0] ? `<div><b style="font-size:20px;line-height:1.5">${esc(tags[0])}</b><small>tag mais usada</small></div>` : ''}</div>
     </section>
+    ${list.length ? `<label class="sortby">Ordenar por <select data-sort="${esc(p.id)}">${[['recentes', 'Assistidos por último'], ['maior', 'Maior nota'], ['menor', 'Menor nota'], ['az', 'Nome (A a Z)'], ['antigos', 'Assistidos primeiro']].map(([v, l]) => `<option value="${v}" ${so === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${list.length ? `<div class="chips" data-filter="${esc(p.id)}">${[['todos', 'Todos'], ['movie', 'Filmes'], ['tv', 'Séries'], ...tags.slice(0, 8).map(t => [t, '#' + t])].map(([v, l]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${f === v}">${esc(l)}</button>`).join('')}</div>
     <div class="list">${shown.map((e, i) => `<button class="card" style="--i:${i}" data-entry="${esc(e.id)}">${poster(e, 'w185')}<div class="body">
-      <h3>${esc(e.title)}</h3><div class="row">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="muted small">${dateBR(e.watched_on)}</span>${e.together ? '<span class="together">juntos</span>' : ''}${e.private ? `<span class="lock">${LOCK} só pra mim</span>` : ''}</div>
+      <h3>${esc(e.title)}</h3><div class="row">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="muted small">${e.watched_on ? dateBR(e.watched_on) : 'sem data'}</span>${e.together ? '<span class="together">juntos</span>' : ''}${e.private ? `<span class="lock">${LOCK} só pra mim</span>` : ''}</div>
       ${e.media_type === 'tv' && (e.progress || seasonKeys(e).length) ? `<div class="row">${e.progress ? `<span class="prog">${esc(progressText(e.progress))}</span>` : ''}${blind(e) ? '' : miniEvo(e)}</div>` : ''}
       ${blind(e) ? '<p class="comment">Nota às cegas: dê a sua para revelar.</p>' : e.comment ? `<p class="comment">${esc(e.comment)}</p>` : ''}
       ${e.tags.length ? `<div class="row">${e.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -849,6 +888,8 @@ function togetherView() {
 }
 
 const filters = {};
+const sorts = {};
+view.addEventListener('change', e => { const sel = e.target.closest('[data-sort]'); if (sel) { sorts[sel.dataset.sort] = sel.value; render(); } });
 function listView() {
   const sort = filters.list || 'quer';
   const heat = w => state.members.reduce((a, m) => a + (state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 0), 0);
@@ -898,9 +939,7 @@ function decideView() {
       <p>${solo() ? `Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.` : `Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.`}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
       ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}
-      <section class="recs"><div class="recs-head"><div><h2>Pra você</h2><p class="muted small">Pelas suas notas e pelo seu gosto. Só você vê.</p></div><button class="btn ghost" data-act="recs-more">Outras</button></div>
-        <div id="recs" class="recs-row"><p class="muted small">Separando umas ideias…</p></div>
-        <button class="link" data-act="taste">${myTaste?.done ? 'Ajustar meu gosto' : 'Conte do que você gosta (1 minuto)'}</button></section>`;
+      <a class="to-recs" href="#/pravoce">${ICON.pravoce}<span><b>Sem paciência pra perguntas?</b><small>Veja as indicações feitas pra você, pelo que você já viu e pela sua lista.</small></span></a>`;
 
   const m = matches(s, state.votes, ms);
   const chosen = s.status === 'matched' ? s.chosen : null;
@@ -932,7 +971,7 @@ function decideView() {
       return `<article class="pick ${v === true ? 'liked' : v === false ? 'nope' : ''} ${mt && !alone ? 'is-match' : ''}" style="--i:${i}">
         <button class="pick-poster" data-pick-info="${esc(k)}" aria-label="Detalhes de ${esc(c.title)}">${poster(c, 'w342')}${mt && !alone ? '<span class="match-badge">Match!</span>' : ''}</button>
         <div class="pick-body"><h3>${esc(c.title)}</h3>
-          <p class="small muted">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>
+          <p class="small muted">${c.vote ? pub(c.vote) + ' · ' : ''}${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>
           ${c.overview ? `<p class="pick-ov">${esc(c.overview)}</p>` : ''}
           <div class="pick-btns"><button class="round sm" data-pv="0" data-k="${esc(k)}" aria-pressed="${v === false}" aria-label="Não"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
             <button class="round sm yes" data-pv="1" data-k="${esc(k)}" aria-pressed="${v === true}" aria-label="Curti"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg></button>
@@ -975,10 +1014,11 @@ const go = h => { if (location.hash !== h) location.hash = h; else render(); };
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   if (h.startsWith('u/')) return { name: 'person', id: h.slice(2) };
-  if (['juntos', 'lista', 'decidir', 'amigos'].includes(h)) return { name: h };
+  if (['juntos', 'lista', 'decidir', 'amigos', 'pravoce'].includes(h)) return { name: h };
   return { name: 'person', id: state.user.id };
 }
 const ICON = {
+  pravoce: '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.2 6.1 6.3.4-4.9 4 1.6 6.2L12 15.6l-5.2 3.6 1.6-6.2-4.9-4 6.3-.4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M19 2v4M17 4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   par: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg>',
   amigos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.8" fill="currentColor"/><path d="M16.5 14.2c2.8.2 4.6 2 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   juntos: '<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
@@ -994,6 +1034,7 @@ function renderTabs(r) {
     + (people.length > 1 ? `<a href="#/juntos" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.juntos}<span>${esc(people.map(initial).join(' + '))}</span></a>`
       : `<a href="#/juntos" class="invite-tab" aria-current="${cur === 'juntos' ? 'page' : 'false'}">${ICON.par}<span>Par</span></a>`)
     + `<a href="#/lista" aria-current="${cur === 'lista' ? 'page' : 'false'}">${ICON.lista}<span>Lista</span></a>`
+    + `<a href="#/pravoce" aria-current="${cur === 'pravoce' ? 'page' : 'false'}">${ICON.pravoce}<span>Pra você</span></a>`
     + `<a href="#/decidir" aria-current="${cur === 'decidir' ? 'page' : 'false'}">${ICON.decidir}<span>O que ver?</span></a>`;
   const m = me(); const b = $('#btn-me'); b.innerHTML = face(m); b.style.background = m.color;
 }
@@ -1005,7 +1046,7 @@ function render() {
   renderTabs(r);
   renderBell();
   const sig = JSON.stringify(r);
-  const html = r.name === 'juntos' && state.members.length < 2 ? pairView() : r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : decideView();
+  const html = r.name === 'juntos' && state.members.length < 2 ? pairView() : r.name === 'amigos' ? friendsView() : r.name === 'person' ? personView(r.id) : r.name === 'juntos' ? togetherView() : r.name === 'lista' ? listView() : r.name === 'pravoce' ? recsView() : decideView();
   view.innerHTML = html;
   if ($('#recs')) fillRecs();
   if (sig !== lastRoute) { view.classList.remove('view-in'); void view.offsetWidth; view.classList.add('view-in'); scrollTo(0, 0); lastRoute = sig; }

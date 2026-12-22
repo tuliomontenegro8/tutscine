@@ -169,7 +169,7 @@ export async function buildCandidates(a, want = 8) {
   return out.slice(0, want);
 }
 
-const pickT = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, year: t.year, poster_path: t.poster_path, genre_ids: t.genre_ids || [], runtime: t.runtime || null, overview: (t.overview || '').slice(0, 280) });
+const pickT = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, year: t.year, poster_path: t.poster_path, genre_ids: t.genre_ids || [], runtime: t.runtime || null, vote: t.vote || 0, overview: (t.overview || '').slice(0, 280) });
 
 // Itens que os dois aprovaram, na ordem das cartas
 export function matches(session, votes, members) {
