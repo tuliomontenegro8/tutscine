@@ -1,6 +1,6 @@
 // Modo prévia: imita o Supabase e o TMDB com dados de exemplo, guardados só neste aparelho.
 // Serve para ver o visual e o fluxo antes de criar as contas. Some sozinho quando o config.js é preenchido.
-import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste } from './api.js';
+import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste, alerts } from './api.js';
 
 const T = 'u-tulio', I = 'u-isadora', L = 'u-lucas', M = 'u-marina';
 const KEY = 'tutscine-demo-v4';
@@ -119,7 +119,7 @@ function sync() {
   // Imita as regras do banco: vejo o meu, o do par e o dos amigos aceitos, menos o "só pra mim"
   const fr = (db.friends || []).filter(f => f.status === 'accepted').map(f => f.id);
   const visible = e => e.user_id === db.me || (!e.private && ((db.members || []).some(m => m.id === e.user_id) || fr.includes(e.user_id)));
-  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => b.watched_on.localeCompare(a.watched_on)), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [] });
+  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => b.watched_on.localeCompare(a.watched_on)), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [], alerts: (db.alerts || []).filter(a => a.user_id === db.me) });
   emit();
 }
 const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));
@@ -212,11 +212,15 @@ export function installDemo() {
     db.votes.push({ session_id: db.session.id, couple_id: 'c1', user_id: db.me, item_key, vote });
     sync();
   };
+  alerts.add = async t => { db.alerts = (db.alerts || []).filter(a => !(a.tmdb_id === t.tmdb_id && a.media_type === t.media_type)); db.alerts.push({ user_id: db.me, tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, created_at: new Date().toISOString(), notified_at: null, providers: null }); sync(); };
+  alerts.remove = async t => { db.alerts = (db.alerts || []).filter(a => !(a.tmdb_id === t.tmdb_id && a.media_type === t.media_type)); sync(); };
+  alerts.arrived = async (t, providers) => { const a = (db.alerts || []).find(a => a.tmdb_id === t.tmdb_id && a.media_type === t.media_type); if (a) Object.assign(a, { notified_at: new Date().toISOString(), providers }); sync(); };
+  alerts.checked = async () => {};
   decide.unvote = async item_key => { db.votes = db.votes.filter(v => !(v.user_id === db.me && v.item_key === item_key)); sync(); };
   decide.finish = async (status, chosen) => { Object.assign(db.session, { status, chosen }); sync(); };
 
   movies.search = async q => { await wait(200); const s = q.toLowerCase(); return C.filter(c => c.title.toLowerCase().includes(s)); };
-  movies.details = async (type, id) => ({ ...byId(type, id), genres: [], providers: ['Netflix', 'Prime Video', 'Max', 'Disney+'].filter((_, n) => (id + n) % 3 === 0) });
+  movies.details = async (type, id) => ({ ...byId(type, id), genres: [], providers: id % 4 === 0 ? [] : ['Netflix', 'Prime Video', 'Max', 'Disney+'].filter((_, n) => (id + n) % 3 === 0) });
   movies.discover = async (type, p) => {
     await wait(300);
     const g = (p.with_genres || '').split('|').filter(Boolean).map(Number);

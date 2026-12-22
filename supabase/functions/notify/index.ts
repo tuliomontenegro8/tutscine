@@ -16,6 +16,7 @@ const text = (who: string, a: any, blind = false) => {
     case 'watch': return { body: `${who} pôs ${t} na lista`, url: './#/lista' };
     case 'round': return { body: `${who} começou uma rodada no ${MODE[a.payload?.mode] ?? 'O que ver?'}. Vem votar!`, url: './#/decidir' };
     case 'match': return { body: `Deu match: ${t}`, url: './#/decidir' };
+    case 'stream': return { body: `🍿 ${t} chegou no streaming${a.payload?.providers?.length ? ': ' + a.payload.providers.slice(0, 3).join(', ') : ''}!`, url: './' };
     case 'shared': return { body: `${who} deu a nota do casal para ${t}`, url: './#/juntos' };
     default: return { body: `${who} mexeu no Tutscine`, url: './' };
   }
@@ -26,7 +27,8 @@ Deno.serve(async req => {
   if (!a?.couple_id) return new Response('ignorado');
   const { data: who } = await db.from('profiles').select('display_name').eq('id', a.actor).single();
   const { data: members } = await db.from('couple_members').select('user_id').eq('couple_id', a.couple_id).neq('user_id', a.actor);
-  const ids = (members ?? []).map(m => m.user_id);
+  // Aviso de streaming é pessoal: vai só para quem pediu
+  const ids = a.kind === 'stream' ? [a.payload?.for].filter(Boolean) : (members ?? []).map(m => m.user_id);
   if (!ids.length) return new Response('ninguém para avisar');
   const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', ids);
   const name = (who?.display_name ?? 'Alguém').split(' ')[0];

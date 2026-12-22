@@ -41,6 +41,7 @@ export const state = {
   interest: [],
   session: null,       // rodada atual do "Vamos assistir o quê?"
   votes: [],
+  alerts: [],          // "me avise quando chegar no streaming" (só os meus)
 };
 
 const listeners = new Set();
@@ -94,6 +95,8 @@ export async function refresh() {
   state.friends = fr.map(f => ({ ...(profs.find(p => p.id === other(f)) || { id: other(f), display_name: '', color: '#7c6cf0' }), status: f.status, incoming: f.addressee === state.user.id }))
     .filter(f => !state.members.some(m => m.id === f.id));
   Object.assign(state, { entries, shared, watch, interest });
+  // Avisos de streaming: se o banco ainda não tem a tabela, segue sem
+  { const r = await sb.from('stream_alerts').select('*').eq('user_id', state.user.id); state.alerts = r.error ? [] : r.data; }
   state.session = sessions[0] || null;
   state.votes = state.session
     ? must(await sb.from('decide_votes').select('*').eq('session_id', state.session.id))
@@ -195,6 +198,16 @@ export const decide = {
     { onConflict: 'session_id,user_id,item_key' }).then(must).then(refresh),
   unvote: item_key => sb.from('decide_votes').delete().eq('session_id', state.session.id).eq('user_id', state.user.id).eq('item_key', item_key).then(must).then(refresh),
   finish: (status, chosen) => sb.from('decide_sessions').update({ status, chosen }).eq('id', state.session.id).then(must).then(refresh),
+};
+
+// "Me avise quando chegar no streaming"
+export const alerts = {
+  add: t => sb.from('stream_alerts').upsert({ user_id: state.user.id, tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: t.poster_path || null, notified_at: null, providers: null },
+    { onConflict: 'user_id,media_type,tmdb_id' }).then(must).then(refresh),
+  remove: t => sb.from('stream_alerts').delete().eq('user_id', state.user.id).eq('media_type', t.media_type).eq('tmdb_id', t.tmdb_id).then(must).then(refresh),
+  arrived: (t, providers) => sb.from('stream_alerts').update({ notified_at: new Date().toISOString(), providers, checked_at: new Date().toISOString() })
+    .eq('user_id', state.user.id).eq('media_type', t.media_type).eq('tmdb_id', t.tmdb_id).then(must).then(refresh),
+  checked: t => sb.from('stream_alerts').update({ checked_at: new Date().toISOString() }).eq('user_id', state.user.id).eq('media_type', t.media_type).eq('tmdb_id', t.tmdb_id).then(must),
 };
 
 /* ---------------- TMDB ---------------- */

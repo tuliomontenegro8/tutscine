@@ -1,4 +1,5 @@
 // Tutscine: interface
+import { alerts } from './api.js';
 import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks , taste } from './api.js';
 import { VAPID_PUBLIC_KEY } from './config.js';
 import { MODES, questionsFor, presetFor, buildCandidates, matches, key } from './decide.js';
@@ -194,7 +195,9 @@ async function titleSheet(t) {
       </div>
       ${d.media_type === 'tv' ? `<div class="overview">${evolution(d, d.season_list)}</div>` : ''}
       ${d.overview ? `<p class="overview">${esc(d.overview)}</p>` : ''}
-      ${d.providers?.length ? `<div class="overview"><p class="small muted" style="margin-bottom:6px">Onde ver no Brasil</p><div class="providers">${d.providers.map(p => `<span>${esc(p)}</span>`).join('')}</div></div>` : ''}
+      ${d.providers?.length ? `<div class="overview"><p class="small muted" style="margin-bottom:6px">Onde ver no Brasil</p><div class="providers">${d.providers.map(p => `<span>${esc(p)}</span>`).join('')}</div></div>`
+        : Array.isArray(d.providers) ? (() => { const al = myAlert(d); return `<div class="overview stream-box"><p class="small muted">Ainda não está em nenhum streaming no Brasil${d.year && d.year >= new Date().getFullYear() - 1 ? ' (talvez ainda esteja no cinema)' : ''}.</p>
+          <button class="btn ${al ? 'ghost' : 'dark'} block" id="b-alert">${al ? '🔔 Aviso ligado · toque para desligar' : '🔔 Me avise quando chegar no streaming'}</button></div>`; })() : ''}
     </div>
     <div class="btns">
       <button class="btn" id="b-log">${mine() ? 'Editar minha nota' : 'Já vi'}</button>
@@ -207,6 +210,14 @@ async function titleSheet(t) {
     $('#b-log', s).onclick = () => logSheet(d, mine(), others().some(e => e.together && e.user_id !== state.user.id) ? 'together' : undefined);
     const want = $('#b-want', s); if (want) want.onclick = async () => { want.disabled = true; try { await watch.add(d, 2); toast(solo() ? 'Foi para a sua lista' : 'Foi para a lista de vocês'); closeSheet(); } catch (e) { fail(e); want.disabled = false; } };
     const list = $('#b-list', s); if (list) list.onclick = () => watchSheet(state.watch.find(x => key(x) === k));
+    const ab = $('#b-alert', s); if (ab) ab.onclick = async () => {
+      ab.disabled = true;
+      try {
+        if (myAlert(d)) { await alerts.remove(d); toast('Aviso desligado'); }
+        else { await alerts.add(d); toast('Combinado! Eu te aviso quando chegar.'); }
+        if (!wrap.hidden) { sheet.innerHTML = render(d); mount(sheet); }
+      } catch (e) { toast(/stream_alerts|relation|schema/i.test(e.message || '') ? 'Essa função ainda não foi ligada no banco.' : 'Não deu certo. Tenta de novo?'); ab.disabled = false; }
+    };
   };
   openSheet(render(d), mount);
   try { d = { ...t, ...(await movies.details(t.media_type, t.tmdb_id)) }; if (!wrap.hidden) { sheet.innerHTML = render(d); mount(sheet); } } catch (e) { console.warn(e); }
@@ -569,6 +580,18 @@ function passwordSheet() {
   });
 }
 
+/* ---------------- Avisos de streaming ---------------- */
+async function checkAlerts() {
+  const pend = (state.alerts || []).filter(a => !a.notified_at && (!a.checked_at || Date.now() - new Date(a.checked_at) > 12 * 36e5)).slice(0, 10);
+  for (const a of pend) {
+    try {
+      const d = await movies.details(a.media_type, a.tmdb_id);
+      if (d.providers?.length) { await alerts.arrived(a, d.providers); toast(`🍿 ${a.title} chegou no streaming: ${d.providers.slice(0, 3).join(', ')}!`); renderBell(); }
+      else await alerts.checked(a);
+    } catch (e) { console.warn(e); }
+  }
+}
+
 /* ---------------- Código de recuperação ---------------- */
 function codeSheet(code, first = false) {
   return new Promise(done => {
@@ -647,6 +670,7 @@ const MODE_NAME = Object.fromEntries(MODES.map(m => [m.id, m.name]));
 function activityText(a) {
   const who = first(person(a.actor)); const t = a.payload?.title;
   switch (a.kind) {
+    case 'stream': return `🍿 ${t} chegou no streaming${a.payload?.providers?.length ? ': ' + a.payload.providers.slice(0, 3).join(', ') : ''}!`;
     case 'entry': return `${who} registrou ${t}`;
     case 'watch': return `${who} pôs ${t} na lista`;
     case 'round': return `${who} começou uma rodada no ${MODE_NAME[a.payload?.mode] || 'O que ver?'}. Vem votar!`;
@@ -657,7 +681,10 @@ function activityText(a) {
   }
 }
 const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 6e4); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
-const feed = () => state.activity.filter(a => a.actor !== state.user.id);
+const myAlert = t => (state.alerts || []).find(a => a.tmdb_id === t.tmdb_id && a.media_type === t.media_type && !a.notified_at);
+const arrivedFeed = () => (state.alerts || []).filter(a => a.notified_at && Date.now() - new Date(a.notified_at) < 30 * 864e5)
+  .map(a => ({ id: 'al-' + a.media_type + a.tmdb_id, kind: 'stream', actor: state.user.id, created_at: a.notified_at, payload: { title: a.title, providers: a.providers || [], tmdb_id: a.tmdb_id, media_type: a.media_type } }));
+const feed = () => state.activity.filter(a => a.actor !== state.user.id && a.kind !== 'stream').concat(arrivedFeed()).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 function renderBell() { const n = feed().filter(a => new Date(a.created_at) > lastSeen()).length; const d = $('#bell-dot'); d.hidden = !n; d.textContent = n > 9 ? '9+' : n; }
 function activitySheet() {
   try { localStorage.setItem(seenKey(), Date.now()); } catch { }
@@ -673,7 +700,7 @@ function activitySheet() {
     const pb = $('#push-on', s); if (pb) pb.onclick = async () => { try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste celular.'); pb.remove(); } catch (e) { toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); } };
   });
 }
-activityHooks.add(a => { toast(activityText(a)); renderBell(); });
+activityHooks.add(a => { if (a.kind === 'stream') return; toast(activityText(a)); renderBell(); });
 
 /* ---------------- Sair do casal ---------------- */
 function leaveSheet() {
@@ -1121,6 +1148,7 @@ async function enter() {
   showApp(true);
   myTaste = await taste.get().catch(() => null);
   render();
+  checkAlerts();
   const has = await auth.hasRecovery().catch(() => true); // se o banco ainda não tem a função, segue sem
   if (!has) { try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
   if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 400); }
