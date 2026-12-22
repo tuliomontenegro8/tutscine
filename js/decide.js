@@ -7,6 +7,7 @@
 //  * já visto não volta; cada opção mostra o motivo de ter aparecido.
 import { state, movies } from './api.js';
 import { GENRES, genre, genresOf, labelOf } from './genres.js';
+import { ei } from './voice.js';
 
 // fx = o que cada resposta muda na busca (as perguntas divertidas também mexem no resultado)
 const Q = {
@@ -15,7 +16,7 @@ const Q = {
     { v: 'tv', label: 'Série', hint: 'uns episódios' },
     { v: 'tanto', label: 'Tanto faz', hint: 'mistura os dois' },
   ]},
-  genero: { title: 'Eiii, jogador! Qual é o gênero de hoje?', multi: true, hint: 'Pode marcar mais de um.',
+  genero: { get title() { return `${ei()} Qual é o gênero de hoje?`; }, multi: true, hint: 'Pode marcar mais de um.',
     opts: a => [...GENRES.filter(g => a.kind === 'tanto' || (g[a.kind] || []).length).map(g => ({ v: g.id, label: `${g.emoji} ${g.label}` })), { v: 'tanto', label: '🎲 Surpreenda', hint: 'qualquer gênero' }] },
   tempo: { title: 'Quanto tempo vocês têm?', when: a => a.kind !== 'tv', options: [
     { v: 'curto', label: 'Rapidinho', hint: 'até 1h40', fx: { max: 100 } },
@@ -30,7 +31,7 @@ const Q = {
   choro: { title: 'Qual é o nível de choro permitido?', options: [
     { v: 'zero', label: '🙅 Zero lágrimas', hint: 'hoje não', fx: { weight: 'leve', avoid: ['drama', 'guerra'] } },
     { v: 'pouco', label: '🥲 Uma lagriminha vai', hint: '' },
-    { v: 'pode', label: '😭 Pode vir, tô preparado', hint: 'drama liberado', fx: { weight: 'pesado', boost: ['drama', 'romance'] } },
+    { v: 'pode', label: '😭 Pode vir, eu aguento', hint: 'drama liberado', fx: { weight: 'pesado', boost: ['drama', 'romance'] } },
   ]},
   cerebro: { title: 'Quanto de cérebro você quer gastar?', options: [
     { v: 'off', label: '🧠💤 Desligar o cérebro', hint: 'pipoca sem culpa', fx: { acclaim: 'pipoca', boost: ['acao', 'comedia'] } },
@@ -64,7 +65,7 @@ const Q = {
     { v: 'drama', label: 'Drama de gente grande', hint: 'diálogo afiado, poder, tribunal', fx: { genres: ['drama'] } },
     { v: 'tanto', label: 'Me apresente as provas', hint: 'qualquer coisa séria e boa' },
   ]},
-  vibe: { title: 'Eiii, jogador! Qual é a vibe?', options: [
+  vibe: { get title() { return `${ei()} Qual é a vibe?`; }, options: [
     { v: 'rir', label: '😂 Rir à toa', hint: 'comédia sem compromisso', fx: { genres: ['comedia'] } },
     { v: 'fofo', label: '🥰 Coisa fofinha', hint: 'animação, família, romance', fx: { genres: ['animacao', 'familia', 'romance'] } },
     { v: 'aventura', label: '🗺️ Aventura leve', hint: 'pipoca boa', fx: { genres: ['aventura'] } },

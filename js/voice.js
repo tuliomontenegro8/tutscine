@@ -2,7 +2,13 @@
 const pick = xs => xs[Math.floor(Math.random() * xs.length)];
 const fmt = r => String(Math.round(r * 10) / 10).replace('.', ',');
 
-export const eiJogador = () => pick(['Eiii, jogador!', 'Eiii, jogador!', 'Eiii, jogador! Bora?', 'Eiii, jogador! Pipoca pronta?']);
+// Chamado de acordo com o gênero informado no cadastro (só a própria pessoa vê esse dado):
+// mulher = "jogadora", homem = "jogador", sem resposta ou outra opção = o próprio nome.
+let who = { gender: null, name: '' };
+export const setWho = (gender, name) => { who = { gender: gender || null, name: name || '' }; };
+export const chamado = () => who.gender === 'mulher' ? 'jogadora' : who.gender === 'homem' ? 'jogador' : (who.name || 'jogador');
+export const ei = () => `Eiii, ${chamado()}!`;
+export const eiJogador = () => pick([ei(), ei(), `${ei()} Bora?`, `${ei()} Pipoca pronta?`]);
 export const issoE = name => `Isso é: ${name}!`; // só logo depois de um feito
 
 // "X dias não são X horas"

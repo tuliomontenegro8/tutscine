@@ -115,7 +115,7 @@ function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { } }
 function sync() {
   save();
-  state.user = { id: db.me, email: 'previa@tutscine' };
+  state.user = { id: db.me, email: 'previa@tutscine', gender: db.gender || null };
   // Imita as regras do banco: vejo o meu, o do par e o dos amigos aceitos, menos o "só pra mim"
   const fr = (db.friends || []).filter(f => f.status === 'accepted').map(f => f.id);
   const visible = e => e.user_id === db.me || (!e.private && ((db.members || []).some(m => m.id === e.user_id) || fr.includes(e.user_id)));
@@ -248,7 +248,7 @@ export function installDemo() {
   // Só na prévia: criar conta e conectar o casal sem servidor
   return {
     stage: () => db.onboarded ? 'done' : db.step,
-    signUp: name => { db = seedSolo(name || 'Você'); save(); },
+    signUp: (name, gender) => { db = seedSolo(name || 'Você'); db.gender = gender || null; save(); },
     createCouple: name => { db.coupleName = name; db.step = 'invite'; save(); return 'T8TUTS'; },
     partnerJoins: name => { const mine = db.entries.filter(e => e.user_id === T); const fr = db.friends; const w = db.watch, it = db.interest; const d = seed(db.myName, name || 'Isadora'); d.entries = d.entries.filter(e => e.user_id !== T || e.together).concat(mine.filter(e => !d.entries.some(x => x.user_id === T && x.tmdb_id === e.tmdb_id && x.media_type === e.media_type))); d.friends = fr; d.myName = db.myName; d.recovery = db.recovery; d.watch = w.concat(d.watch.filter(x => !w.some(y => y.tmdb_id === x.tmdb_id))); d.interest = it.concat(d.interest.filter(x => !it.some(y => y.watch_id === x.watch_id && y.user_id === x.user_id))); db = d; sync(); },
     joinCouple: function () { this.partnerJoins('Isadora'); },

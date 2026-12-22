@@ -271,7 +271,7 @@ const TKEY = () => 'tutscine-taste-' + state.user?.id;
 export const taste = {
   local: () => { try { return JSON.parse(localStorage.getItem(TKEY())); } catch { return null; } },
   get: async () => {
-    try { const r = await sb.from('private_profiles').select('taste').eq('id', state.user.id).maybeSingle(); if (!r.error && r.data?.taste) return r.data.taste; } catch {}
+    try { const r = await sb.from('private_profiles').select('taste, gender').eq('id', state.user.id).maybeSingle(); if (!r.error && r.data?.gender) state.user.gender = r.data.gender; if (!r.error && r.data?.taste) return r.data.taste; } catch {}
     return taste.local();
   },
   save: async t => {

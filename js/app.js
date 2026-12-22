@@ -10,7 +10,7 @@ import { recommendations, hideRec } from './recs.js';
 import { GENRES, genresOf, migrateTaste } from './genres.js';
 import { computeRetro, shareText } from './retro.js';
 import { festaHoje, FESTAS, startFesta, stopFesta } from './festa.js';
-import { eiJogador, loadingLine, afterRating, revealVerdict, diasNaoSaoHoras, LOVE_ASK, LOVE_ANSWERS, pauseLine, backLine } from './voice.js';
+import { ei, setWho, eiJogador, loadingLine, afterRating, revealVerdict, diasNaoSaoHoras, LOVE_ASK, LOVE_ANSWERS, pauseLine, backLine } from './voice.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -538,7 +538,7 @@ view.addEventListener('click', e => { const r = e.target.closest('[data-rec]'); 
 const TASTE_V = 2; // 2 = gêneros separados (suspense ≠ terror)
 // Quem já tinha conta (respondeu na versão antiga ou pulou) recebe UM convite para refazer
 function tasteUpdateInvite() {
-  openSheet(`${head('Eiii, jogador!')}
+  openSheet(`${head(ei())}
     <p>O cadastro de gosto ficou mais detalhado: agora cada gênero é separado. Dá pra amar suspense e fugir de terror, curtir aventura sem tanta ação.</p>
     <p class="muted small">${myTaste?.done ? 'O que você já tinha marcado vem preenchido. É só ajustar.' : 'Leva 1 minuto e as indicações ficam bem mais certeiras.'}</p>
     <div class="btns"><button class="btn" id="tu-go">Atualizar agora</button><button class="btn ghost" data-close>Depois</button></div>
@@ -592,7 +592,7 @@ function tasteSheet() {
     picks[ty] = all.filter(x => !seen.has(key(x)) && seen.add(key(x))).slice(0, 15);
     if (curType() === ty) draw(s);
   }
-  openSheet(`${head('Eiii, jogador! Queremos te conhecer')}<div id="tb" class="taste"></div>
+  openSheet(`${head(`${ei()} Queremos te conhecer`)}<div id="tb" class="taste"></div>
     <div class="taste-nav"><button class="btn ghost" id="t-back">Voltar</button><button class="btn" id="t-next">Continuar</button></div>
     <button class="link" id="t-skip" style="justify-self:center">Pular por agora</button>`, s => {
     draw(s);
@@ -814,13 +814,13 @@ function leaveSheet() {
     <p>Se você desconectar${p ? ' de ' + esc(first(p)) : ''}:</p>
     <ul class="leave-list"><li><b>Seu diário vai com você:</b> notas, comentários e tags continuam na sua conta.</li>
       <li><b>O que é do casal fica:</b> a lista, a opinião do casal e as rodadas ficam com ${p ? esc(first(p)) : 'a outra pessoa'}.</li>
-      <li>Você continua usando o Tutscine sozinho, e vocês deixam de ver o diário um do outro. Dá para reconectar com um código novo.</li></ul>
+      <li>Você continua usando o Tutscine por sua conta, e vocês deixam de ver o diário um do outro. Dá para reconectar com um código novo.</li></ul>
     <button class="btn ghost block" id="lv-copy">Copiar meus dados (backup)</button>
     <button class="btn danger block" id="lv-go" style="margin-top:8px">Desconectar</button>`, s => {
     $('#lv-copy', s).onclick = async () => { const data = await entries.mine(); try { await navigator.clipboard.writeText(JSON.stringify({ app: 'Tutscine', exportado_em: new Date().toISOString(), diario: data }, null, 2)); toast(`Copiado: ${data.length} registros`); } catch { toast('Não consegui copiar.'); } };
     $('#lv-go', s).onclick = async e => {
       const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toque de novo para desconectar'; return; }
-      try { await couples.leave(); closeSheet(); await enter(); go('#/'); toast('Desconectado. Seu diário continua com você.'); } catch (err) { fail(err); }
+      try { await couples.leave(); closeSheet(); await enter(); go('#/'); toast('Conexão desfeita. Seu diário continua com você.'); } catch (err) { fail(err); }
     };
   });
 }
@@ -1206,7 +1206,7 @@ view.addEventListener('submit', async e => {
     const code = $('#pair-code').value.trim(); if (!code) return;
     if (demo) { demoCtl.joinCouple(); return paired(); }
     try { await couples.join(code); await paired(); }
-    catch (err) { toast(/invalid_code/.test(err.message) ? 'Código não encontrado.' : /couple_full/.test(err.message) ? 'Esse casal já tem duas pessoas.' : /already_in_couple/.test(err.message) ? 'Você já está conectado a alguém.' : 'Não deu certo. Tenta de novo?'); }
+    catch (err) { toast(/invalid_code/.test(err.message) ? 'Código não encontrado.' : /couple_full/.test(err.message) ? 'Esse casal já tem duas pessoas.' : /already_in_couple/.test(err.message) ? 'Você já tem uma conexão com alguém.' : 'Não deu certo. Tenta de novo?'); }
     return;
   }
   if (e.target.id !== 'f-friend') return;
@@ -1249,7 +1249,7 @@ function welcome(mode = demo ? 'up' : 'in', msg = '') {
   const fg = $('#a-forgot', view); if (fg) fg.onclick = () => forgotScreen($('#a-email').value.trim());
   $('#f-auth', view).onsubmit = async e => {
     e.preventDefault(); $('#a-go').disabled = true;
-    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim()); return start(await auth.session()); }
+    if (demo) { if (mode === 'in') return welcome('up', 'Na prévia ainda não existe conta. Crie uma.'); demoCtl.signUp($('#a-name').value.trim(), $('#a-gender')?.value); return start(await auth.session()); }
     const email = $('#a-email').value.trim(), pass = $('#a-pass').value;
     try {
       const extra = mode === 'up' ? { gender: $('#a-gender').value || null, birth_date: $('#a-birth').value || null, marketing_opt_in: $('#a-optin').checked } : {};
@@ -1305,6 +1305,7 @@ async function enter() {
   if (!c && !demo) { await couples.create(state.user.name || 'Eu'); c = await loadCouple(); }
   showApp(true);
   myTaste = migrateTaste(await taste.get().catch(() => null));
+  setWho(state.user.gender, first(me()));
   render();
   checkAlerts();
   applyFesta(true);
@@ -1317,7 +1318,7 @@ async function enter() {
 }
 let unsub;
 async function start(session) {
-  state.user = { id: session.user.id, email: session.user.email, name: session.user.user_metadata?.display_name || '' };
+  state.user = { id: session.user.id, email: session.user.email, name: session.user.user_metadata?.display_name || '', gender: session.user.user_metadata?.gender || null };
   unsub?.(); unsub = subscribe(() => render());
   try { await enter(); } catch (e) { errorScreen(e); }
 }
