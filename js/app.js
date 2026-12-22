@@ -1,6 +1,6 @@
 // Tutscine: interface
 import { alerts } from './api.js';
-import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks , taste } from './api.js';
+import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks , taste, social } from './api.js';
 import { VAPID_PUBLIC_KEY } from './config.js';
 import { MODES, questionsFor, presetFor, optionsOf, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
@@ -183,7 +183,7 @@ function searchSheet() {
     <p class="muted small" id="q-hint" style="margin-top:10px">Em alta esta semana</p>
     <div class="results" id="res"></div>`, s => {
     const res = $('#res', s), hint = $('#q-hint', s);
-    const show = list => { res.innerHTML = list.slice(0, 20).map((t, i) => `<button class="result" style="--i:${i}" data-i="${i}">${poster(t, 'w92')}<div><h3>${esc(t.title)}</h3><span class="kind">${kind(t)}${t.year ? ' · ' + t.year : ''}</span></div>${status(t)}</button>`).join('') || '<p class="muted">Nada encontrado. Tenta outro nome?</p>'; res.onclick = e => { const b = e.target.closest('.result'); if (b) titleSheet(list[+b.dataset.i]); }; };
+    const show = list => { res.innerHTML = list.slice(0, 20).map((t, i) => `<button class="result" style="--i:${i}" data-i="${i}">${poster(t, 'w92')}<div><h3>${esc(t.title)}</h3><span class="kind">${kind(t)}${t.year ? ' · ' + t.year : ''}</span></div>${status(t)}</button>`).join('') || `<p class="muted">${Math.random() < .35 ? '<b>No conoco.</b> ' : ''}Nada encontrado. Tenta outro nome?</p>`; res.onclick = e => { const b = e.target.closest('.result'); if (b) titleSheet(list[+b.dataset.i]); }; };
     movies.trending().then(show).catch(() => { hint.textContent = 'Digite o nome de um filme ou série.'; });
     let t;
     $('#q', s).addEventListener('input', e => {
@@ -223,7 +223,8 @@ async function titleSheet(t) {
     <div class="btns">
       <button class="btn" id="b-log">${mine() ? 'Editar minha nota' : 'Já vi'}</button>
       ${w ? '<button class="btn ghost" id="b-list">Na lista ✓</button>' : '<button class="btn dark" id="b-want">Quero ver</button>'}
-    </div>`;
+    </div>
+    ${targets().length ? '<button class="btn ghost block" id="b-ind" style="margin-top:8px">💌 Indicar pra um amigo</button>' : ''}`;
   };
   let d = t;
   const others = () => state.entries.filter(e => key(e) === k);
@@ -231,6 +232,7 @@ async function titleSheet(t) {
     $('#b-log', s).onclick = () => logSheet(d, mine(), others().some(e => e.together && e.user_id !== state.user.id) ? 'together' : undefined);
     const want = $('#b-want', s); if (want) want.onclick = async () => { want.disabled = true; try { await watch.add(d, 2); toast(solo() ? 'Foi para a sua lista' : 'Foi para a lista de vocês'); closeSheet(); } catch (e) { fail(e); want.disabled = false; } };
     const list = $('#b-list', s); if (list) list.onclick = () => watchSheet(state.watch.find(x => key(x) === k));
+    const ib = $('#b-ind', s); if (ib) ib.onclick = () => indicateSheet(d);
     const ab = $('#b-alert', s); if (ab) ab.onclick = async () => {
       ab.disabled = true;
       try {
@@ -781,6 +783,12 @@ function activityText(a) {
     case 'match': return `Deu match: ${t}`;
     case 'shared': return `${who} deu a nota do casal para ${t}`;
     case 'voted': return `${who} terminou de votar na rodada`;
+    case 'indica': return `💌 ${who} te indicou ${t}${a.payload?.note ? `: “${a.payload.note}”` : ''}`;
+    case 'indica_resp': return { bora: `${who} topou sua indicação: ${t}. Bora ver!`, conoco: `${who} já tinha visto ${t}. ¡Conoco!`, doido: `${who} sobre ${t}: “Tá doido?”` }[a.payload?.status] || `${who} respondeu sua indicação`;
+    case 'veredito': return `O veredito de ${who} sobre ${t}: ${fmt(a.payload?.rating)}. ${verdictLine(a.payload?.rating, who)}`;
+    case 'reacao': return `${who} reagiu ao seu registro de ${t}`;
+    case 'duelo': return `⚔️ ${who} te desafiou pra um duelo de gosto`;
+    case 'duelo_fim': return `⚔️ Saiu o resultado do duelo com ${who}!`;
     case 'love': return a.payload?.q === 'ask' ? `${who} quer saber: ${LOVE_ASK} 💘` : `${who} respondeu: “${a.payload?.text || ''}”`;
     default: return `${who} mexeu no Tutscine`;
   }
@@ -789,7 +797,7 @@ const ago = iso => { const m = Math.round((Date.now() - new Date(iso)) / 6e4); r
 const myAlert = t => (state.alerts || []).find(a => a.tmdb_id === t.tmdb_id && a.media_type === t.media_type && !a.notified_at);
 const arrivedFeed = () => (state.alerts || []).filter(a => a.notified_at && Date.now() - new Date(a.notified_at) < 30 * 864e5)
   .map(a => ({ id: 'al-' + a.media_type + a.tmdb_id, kind: 'stream', actor: state.user.id, created_at: a.notified_at, payload: { title: a.title, providers: a.providers || [], tmdb_id: a.tmdb_id, media_type: a.media_type } }));
-const feed = () => state.activity.filter(a => a.actor !== state.user.id && a.kind !== 'stream').concat(arrivedFeed()).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+const feed = () => state.activity.filter(a => a.actor !== state.user.id && a.kind !== 'stream' && (!a.payload?.for || a.payload.for === state.user.id)).concat(arrivedFeed()).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 function renderBell() { const n = feed().filter(a => new Date(a.created_at) > lastSeen()).length; const d = $('#bell-dot'); d.hidden = !n; d.textContent = n > 9 ? '9+' : n; }
 function activitySheet() {
   try { localStorage.setItem(seenKey(), Date.now()); } catch { }
@@ -801,7 +809,7 @@ function activitySheet() {
     : '<p class="muted">Nada novo por aqui. Quando a outra pessoa registrar um filme, mexer na lista ou começar uma rodada, aparece aqui.</p>'}
     <div class="push-box">${canPush ? '<button class="btn dark block" id="push-on">Receber avisos no celular</button><p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'
       : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : !VAPID_PUBLIC_KEY ? 'Notificações no celular ainda não configuradas.' : 'Para receber avisos no celular: no iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o Tutscine por lá. No Android, use o Chrome.'}</p>`}</div>`, s => {
-    $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', love: '#/juntos', entry: '#/amigos' }[b.dataset.kind] || '#/'); });
+    $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', love: '#/juntos', entry: '#/amigos', indica: '#/amigos', indica_resp: '#/amigos', veredito: '#/amigos', reacao: '#/', duelo: '#/amigos', duelo_fim: '#/amigos' }[b.dataset.kind] || '#/'); });
     const pb = $('#push-on', s); if (pb) pb.onclick = async () => { try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste celular.'); pb.remove(); } catch (e) { toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); } };
   });
 }
@@ -853,12 +861,193 @@ function personView(id) {
     ${list.length ? `<label class="sortby">Ordenar por <select data-sort="${esc(p.id)}">${[['recentes', 'Assistidos por último'], ['maior', 'Maior nota'], ['menor', 'Menor nota'], ['az', 'Nome (A a Z)'], ['antigos', 'Assistidos primeiro']].map(([v, l]) => `<option value="${v}" ${so === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${list.length ? `<div class="chips" data-filter="${esc(p.id)}">${[['todos', 'Todos'], ['movie', 'Filmes'], ['tv', 'Séries'], ...tags.slice(0, 8).map(t => [t, '#' + t])].map(([v, l]) => `<button class="chip" data-v="${esc(v)}" aria-pressed="${f === v}">${esc(l)}</button>`).join('')}</div>
     <div class="list">${shown.map((e, i) => `<button class="card" style="--i:${i}" data-entry="${esc(e.id)}">${poster(e, 'w185')}<div class="body">
-      <h3>${esc(e.title)}</h3><div class="row">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="muted small">${e.watched_on ? dateBR(e.watched_on) : 'sem data'}</span>${e.together ? '<span class="together">juntos</span>' : ''}${e.private ? `<span class="lock">${LOCK} só pra mim</span>` : ''}</div>
+      <h3>${esc(e.title)}</h3><div class="row">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="muted small">${e.watched_on ? dateBR(e.watched_on) : 'sem data'}</span>${e.together ? '<span class="together">juntos</span>' : ''}${e.private ? `<span class="lock">${LOCK} só pra mim</span>` : ''}${!mine && iSaw(e) ? '<span class="conoco" title="Vocês dois já viram">conoco</span>' : ''}</div>
       ${e.media_type === 'tv' && (e.progress || seasonKeys(e).length) ? `<div class="row">${e.progress ? `<span class="prog">${esc(progressText(e.progress))}</span>` : ''}${blind(e) ? '' : miniEvo(e)}</div>` : ''}
       ${blind(e) ? '<p class="comment">Nota às cegas: dê a sua para revelar.</p>' : e.comment ? `<p class="comment">${esc(e.comment)}</p>` : ''}
       ${e.tags.length ? `<div class="row">${e.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+      ${reactBar(e, mine)}
     </div></button>`).join('')}</div>`
     : empty(mine ? 'Hora da estreia!' : `${esc(first(p))} ainda não registrou nada`, mine ? `O ${esc(spaceName(p))} ainda está sem filmes. Busque um que você viu e dê a sua nota.` : 'Quando registrar, aparece aqui na hora.', mine ? 'Registrar o primeiro' : '')}`;
+}
+
+/* ---------------- Entre amigos: indicações, veredito, duelo e reações ---------------- */
+const targets = () => [partner(), ...state.friends.filter(f => f.status === 'accepted')].filter(Boolean);
+const needSql = () => toast('Falta um passo rápido no Supabase pra isso funcionar (update-tudo-2.sql).');
+const iSaw = e => state.entries.some(x => x.user_id === state.user.id && key(x) === key(e));
+const IND_IDEAS = ['Se não chorar, devolvo teu dinheiro.', 'Confia em mim.', 'A verdade tem que ser dita: é muito bom.', 'Aí é loucura, assiste logo.', 'Se não gostar, pode me cobrar.', 'Love é tudo. Vai por mim.'];
+// Easter egg: três toques seguidos no logo
+let tttTaps = [];
+document.addEventListener('click', e => {
+  const lg = e.target.closest('.logo'); if (!lg) return;
+  const now = Date.now(); tttTaps = tttTaps.filter(x => now - x < 900).concat(now);
+  if (tttTaps.length >= 3) { tttTaps = []; e.preventDefault(); triple(); }
+}, true);
+function triple() {
+  const o = document.createElement('div'); o.className = 'ttt'; o.setAttribute('aria-hidden', 'true');
+  o.innerHTML = '<span>T</span><span>T</span><span>T</span>';
+  document.body.append(o); toast('✨ Triple T ✨');
+  setTimeout(() => o.classList.add('out'), 2200); setTimeout(() => o.remove(), 2800);
+}
+function verdictLine(r, who) {
+  if (r == null) return '';
+  if (r >= 9) return 'Aí é loucura!';
+  if (r >= 7) return 'Aprovado.';
+  if (r >= 5) return 'Mais ou menos, segundo a pessoa.';
+  return `A verdade tem que ser dita: ${first(me())}, ${who} disse que você deve 2 horas de vida.`;
+}
+function indicateSheet(t) {
+  if (!state.social) return needSql();
+  const ts = targets(); const sel = new Set(ts.length === 1 ? [ts[0].id] : []);
+  openSheet(`${head('Indicar pra um amigo')}
+    <p class="muted" style="margin:-6px 0 12px">${esc(t.title)}${t.year ? ' · ' + t.year : ''}</p>
+    <p class="lbl">Pra quem?</p>
+    <div class="pick-friends">${ts.map(f => `<button type="button" data-to="${esc(f.id)}" aria-pressed="${sel.has(f.id)}"><span class="face sm" style="background:${esc(f.color)}">${face(f)}</span>${esc(first(f))}</button>`).join('')}</div>
+    <label class="f">Recadinho <span class="muted small">(opcional)</span><textarea id="ind-note" maxlength="140" placeholder="${esc(IND_IDEAS[Math.floor(Math.random() * IND_IDEAS.length)])}"></textarea></label>
+    <div class="ind-ideas">${IND_IDEAS.map(x => `<button type="button" class="chip-love" data-idea="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <button class="btn block" id="ind-go" style="margin-top:14px">Mandar indicação</button>`, s => {
+    $('.pick-friends', s).onclick = e => { const b = e.target.closest('[data-to]'); if (!b) return; sel.has(b.dataset.to) ? sel.delete(b.dataset.to) : sel.add(b.dataset.to); b.setAttribute('aria-pressed', sel.has(b.dataset.to)); };
+    $('.ind-ideas', s).onclick = e => { const b = e.target.closest('[data-idea]'); if (b) $('#ind-note', s).value = b.dataset.idea; };
+    $('#ind-go', s).onclick = async () => {
+      if (!sel.size) return toast('Escolhe pelo menos uma pessoa.');
+      const b = $('#ind-go', s); b.disabled = true;
+      try {
+        for (const id of sel) await social.indicate(id, t, $('#ind-note', s).value.trim());
+        closeSheet(); toast(sel.size === 1 ? `Indicado pra ${first(person([...sel][0]))}! Agora é esperar o veredito.` : `Indicado pra ${sel.size} amigos!`);
+      } catch (err) { b.disabled = false; /indications|relation|schema/i.test(err.message || '') ? needSql() : /too_many/.test(err.message || '') ? toast('Calma, jogador. Muitas indicações por hora.') : fail(err); }
+    };
+  });
+}
+function socialInbox() {
+  if (!state.social) return '';
+  const inc = state.indications.filter(x => x.to_user === state.user.id && x.status === 'nova');
+  const duels = state.duels.filter(d => (d.b === state.user.id && !d.b_done) || (d.a === state.user.id && !d.a_done));
+  if (!inc.length && !duels.length) return '';
+  return `<h2 class="sec">Pra você responder</h2><div class="list">
+    ${inc.map(x => `<div class="ind-card">${poster(x, 'w92')}<div><small class="muted">💌 ${esc(first(person(x.from_user)))} te indicou</small><h3>${esc(x.title)}</h3>${x.note ? `<p class="comment">“${esc(x.note)}”</p>` : ''}
+      <div class="ind-btns"><button class="btn sm" data-ind-a="bora" data-id="${esc(x.id)}">Bora ver</button><button class="btn sm ghost" data-ind-a="conoco" data-id="${esc(x.id)}">Já vi</button><button class="btn sm ghost" data-ind-a="doido" data-id="${esc(x.id)}">Tá doido?</button></div></div></div>`).join('')}
+    ${duels.map(d => `<button class="ind-card duel-card" data-duel="${esc(d.id)}"><span class="duel-ico">⚔️</span><div><small class="muted">Duelo de gosto</small><h3>${d.a === state.user.id ? 'Termine suas notas' : `${esc(first(person(d.a)))} te desafiou`}</h3><p class="muted small">${d.items.length} filmes, notas às cegas. Toque pra responder.</p></div></button>`).join('')}
+  </div>`;
+}
+async function answerInd(id, st) {
+  const x = state.indications.find(i => i.id === id); if (!x) return;
+  const who = first(person(x.from_user));
+  try {
+    await social.answer(id, st);
+    if (st === 'bora') { await watch.add(x, 2, `Indicado por ${who}`).catch(console.warn); toast(`Bora! Foi pra lista com “indicado por ${who}”.`); }
+    if (st === 'doido') toast('Tá doido? Respondido. Sem ressentimentos.');
+    if (st === 'conoco') {
+      const has = state.entries.some(e => e.user_id === state.user.id && key(e) === key(x) && e.rating != null);
+      toast(has ? `¡Conoco! ${who} já vai saber sua nota.` : `¡Conoco! Dá sua nota pra ${who} saber o veredito.`);
+      if (!has) setTimeout(() => logSheet(x, null), 700);
+    }
+  } catch (err) { fail(err); }
+}
+// Moral de indicador: média das notas que os amigos deram para o que você indicou
+function moral() {
+  const v = state.indications.filter(x => x.from_user === state.user.id && x.verdict != null).map(x => +x.verdict);
+  if (v.length < 2) return { n: v.length, avg: null, line: v.length ? 'Falta mais um veredito pra sair seu placar.' : 'Indique filmes pros amigos e veja se eles concordam.' };
+  const a = avg(v);
+  return { n: v.length, avg: a, line: a >= 8.5 ? `Isso é: ${first(me())}!` : a >= 7 ? 'Indica bem, pode confiar.' : a >= 5.5 ? 'Às vezes acerta.' : 'Melhor não pedir dica…' };
+}
+let showAllSent = false;
+const bothDone = d => d.a_done && d.b_done;
+function socialOut() {
+  if (!state.social) return targets().length ? '' : '';
+  const sent = state.indications.filter(x => x.from_user === state.user.id);
+  const m = moral();
+  const st = x => x.verdict != null ? `deu <b>${fmt(x.verdict)}</b>. ${esc(verdictLine(+x.verdict, first(person(x.to_user))))}` : { nova: 'ainda não respondeu', bora: 'topou! Tá na lista.', conoco: 'já tinha visto', doido: '“Tá doido?”' }[x.status];
+  const done = state.duels.filter(bothDone), waiting = state.duels.filter(d => !bothDone(d) && ((d.a === state.user.id && d.a_done) || (d.b === state.user.id && d.b_done)));
+  return `<section class="social">
+    <div class="moral"><div><small class="muted">Sua moral de indicador</small><b>${m.avg == null ? '–' : fmt(m.avg)}</b></div><p>${esc(m.line)}${m.n ? ` <span class="muted small">(${m.n} veredito${m.n === 1 ? '' : 's'})</span>` : ''}</p></div>
+    ${sent.length ? `<h2 class="sec">Suas indicações</h2><div class="list sent">${sent.slice(0, showAllSent ? 50 : 5).map(x => `<div class="sent-row">${poster(x, 'w92')}<div><h3>${esc(x.title)}</h3><p class="small">pra ${esc(first(person(x.to_user)))}: ${st(x)}</p></div></div>`).join('')}</div>${sent.length > 5 && !showAllSent ? '<button class="link" data-act="ind-more">Ver todas</button>' : ''}` : ''}
+    <div class="duel-box"><h2 class="sec">⚔️ Duelo de gosto</h2><p class="muted">Você e um amigo dão nota pros mesmos 8 filmes, sem ver a do outro. No fim sai a sintonia e a maior briga.</p>
+      ${[...done, ...waiting].slice(0, 6).map(d => { const o = person(d.a === state.user.id ? d.b : d.a); const r = bothDone(d) ? duelCalc(d) : null; return `<button class="duel-row" data-duel="${esc(d.id)}"><span>Você x ${esc(first(o))}</span><b>${r ? (r.pct == null ? '–' : r.pct + '%') : 'esperando'}</b></button>`; }).join('')}
+      <button class="btn dark block" data-act="duel-new">Desafiar alguém</button></div>
+  </section>`;
+}
+function duelCalc(d) {
+  const mineA = d.a === state.user.id, A = mineA ? d.ra : d.rb, B = mineA ? d.rb : d.ra;
+  const rows = d.items.map(t => { const k = key(t); return { t, a: A[k] ?? null, b: B[k] ?? null }; });
+  const both = rows.filter(r => r.a != null && r.b != null);
+  const pct = both.length ? Math.round(100 - avg(both.map(r => Math.abs(r.a - r.b))) * 10) : null;
+  const fight = both.slice().sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0];
+  return { rows, pct, fight: fight && Math.abs(fight.a - fight.b) >= 2 ? fight : null, other: person(mineA ? d.b : d.a) };
+}
+async function duelNew() {
+  if (!state.social) return needSql();
+  const ts = targets();
+  if (!ts.length) return toast('Adicione um amigo primeiro.');
+  openSheet(`${head('Desafiar pra um duelo')}<p class="muted">Escolha quem vai encarar. Vocês dois vão dar nota pros mesmos 8 filmes.</p>
+    <div class="pick-friends">${ts.map(f => `<button type="button" data-to="${esc(f.id)}"><span class="face sm" style="background:${esc(f.color)}">${face(f)}</span>${esc(first(f))}</button>`).join('')}</div>`, s => {
+    $('.pick-friends', s).onclick = async e => {
+      const b = e.target.closest('[data-to]'); if (!b) return;
+      b.disabled = true; toast('Separando 8 filmes que todo mundo conhece…');
+      try {
+        const pages = [1, 2, 3, 4, 5].sort(() => Math.random() - .5).slice(0, 2);
+        let pool = [];
+        for (const pg of pages) pool.push(...await movies.discover('movie', { sort_by: 'vote_count.desc', page: String(pg) }));
+        const seen = new Set(); pool = pool.filter(x => !seen.has(key(x)) && seen.add(key(x))).sort(() => Math.random() - .5).slice(0, 8);
+        if (pool.length < 3) throw new Error('poucos filmes');
+        await social.duel(b.dataset.to, pool);
+        closeSheet();
+        const d = state.duels.find(x => x.a === state.user.id && !x.a_done);
+        if (d) setTimeout(() => duelSheet(d), 300);
+      } catch (err) { b.disabled = false; /duels|relation|schema/i.test(err.message || '') ? needSql() : fail(err); }
+    };
+  });
+}
+function duelSheet(d) {
+  const items = d.items; const ratings = {}; let i = 0, busy = false;
+  const draw = s => {
+    const t = items[i];
+    $('#duel-b', s).innerHTML = `<p class="eyebrow">${i + 1} de ${items.length}</p><div class="duel-poster">${poster(t, 'w342')}</div><h2>${esc(t.title)}</h2>${t.year ? `<p class="muted">${t.year}</p>` : ''}
+      <div class="rate"><input type="range" id="duel-r" min="0" max="10" step="0.5" value="${ratings[key(t)] ?? 7}"><b id="duel-v">${fmt(ratings[key(t)] ?? 7)}</b></div>
+      <div class="btns"><button class="btn ghost" id="duel-nv">Não vi</button><button class="btn" id="duel-ok">${i === items.length - 1 ? 'Terminar' : 'Próximo'}</button></div>`;
+    const r = $('#duel-r', s); r.style.setProperty('--p', r.value * 10 + '%');
+    r.oninput = () => { $('#duel-v', s).textContent = fmt(+r.value); r.style.setProperty('--p', r.value * 10 + '%'); };
+    const next = async v => {
+      if (busy) return;
+      ratings[key(t)] = v;
+      if (i < items.length - 1) { i++; return draw(s); }
+      busy = true;
+      try { await social.duelRate(d.id, ratings); const nd = state.duels.find(x => x.id === d.id); closeSheet(); if (nd && bothDone(nd)) setTimeout(() => duelResult(nd), 300); else toast(`Pronto! Agora é a vez de ${first(person(d.a === state.user.id ? d.b : d.a))}. As notas só aparecem no fim.`); } catch (err) { fail(err); }
+    };
+    $('#duel-ok', s).onclick = () => next(+r.value);
+    $('#duel-nv', s).onclick = () => next(null);
+  };
+  openSheet(`${head('Duelo de gosto')}<div id="duel-b" class="duel"></div>`, draw);
+}
+function duelResult(d) {
+  const r = duelCalc(d), o = first(r.other), m = first(me());
+  const verdict = r.pct == null ? 'Vocês não viram os mesmos filmes. Revanche?' : r.pct >= 85 ? 'Neurônios compartidos!' : r.pct >= 65 ? 'Sintonia boa.' : r.pct >= 45 ? 'Dá pra conviver.' : 'Aí é loucura! Gostos opostos.';
+  const text = `⚔️ Duelo de gosto no Tutscine: ${m} x ${o}, ${r.pct ?? '–'}% de sintonia.${r.fight ? ` Maior briga: ${r.fight.t.title} (${fmt(r.fight.a)} x ${fmt(r.fight.b)}).` : ''} ${verdict}`;
+  openSheet(`${head('Resultado do duelo')}
+    <div class="duel-res"><b class="duel-pct">${r.pct == null ? '–' : r.pct + '%'}</b><p>de sintonia entre ${esc(m)} e ${esc(o)}</p><h2>${esc(verdict)}</h2>
+    ${r.fight ? `<p class="muted">A verdade tem que ser dita: a maior briga foi <b>${esc(r.fight.t.title)}</b> (${fmt(r.fight.a)} x ${fmt(r.fight.b)}).</p>` : ''}</div>
+    <div class="duel-table"><div class="dt-h"><span></span><b>${esc(m)}</b><b>${esc(o)}</b></div>${r.rows.map(x => `<div><span>${esc(x.t.title)}</span><b>${x.a == null ? 'não viu' : fmt(x.a)}</b><b>${x.b == null ? 'não viu' : fmt(x.b)}</b></div>`).join('')}</div>
+    <button class="btn block" id="duel-share">Mandar o resultado no grupo</button>`, s => {
+    if (r.pct != null && r.pct >= 85) setTimeout(confetti, 400);
+    $('#duel-share', s).onclick = async () => { try { if (navigator.share) await navigator.share({ text: text + ' ' + location.origin + location.pathname }); else { await navigator.clipboard.writeText(text); toast('Copiado! É só colar no grupo.'); } } catch {} };
+  });
+}
+// Reações com figurinhas
+const REACTS = ['pipoca', 'cafe', 'coroa', 'pinscher-dourada', 'pinscher-pretinho', 'orquidea', 'balanca', 'garrafa'];
+function reactBar(e, mine) {
+  if (!state.social || e.private) return '';
+  const rs = state.reactions.filter(r => r.entry_id === e.id);
+  if (mine && !rs.length) return '';
+  const my = rs.find(r => r.user_id === state.user.id);
+  return `<div class="reacts">${rs.map(r => `<span class="rx" title="${esc(first(person(r.user_id) || (r.user_id === state.user.id ? me() : null)))}">${sticker(r.sticker)}</span>`).join('')}${mine ? '' : `<span class="rx add" data-react="${esc(e.id)}" role="button" aria-label="Reagir">${my ? 'trocar' : '+ reagir'}</span>`}</div>`;
+}
+function reactSheet(e) {
+  if (!e) return;
+  const my = state.reactions.find(r => r.entry_id === e.id && r.user_id === state.user.id);
+  openSheet(`${head('Reagir')}<p class="muted" style="margin:-6px 0 12px">${esc(first(person(e.user_id)))} deu ${e.rating == null ? 'sem nota' : fmt(e.rating)} para ${esc(e.title)}</p>
+    <div class="stk-pick react-pick">${REACTS.map(id => `<button type="button" data-st="${id}" aria-pressed="${my?.sticker === id}">${sticker(id)}</button>`).join('')}</div>
+    ${my ? '<button class="btn ghost block" id="rx-del" style="margin-top:12px">Tirar minha reação</button>' : ''}`, s => {
+    $('.react-pick', s).onclick = async ev => { const b = ev.target.closest('[data-st]'); if (!b) return; try { await social.react(e.id, b.dataset.st); closeSheet(); lastRoute = ''; render(); } catch (err) { fail(err); } };
+    const del = $('#rx-del', s); if (del) del.onclick = async () => { await social.react(e.id, null).catch(fail); closeSheet(); render(); };
+  });
 }
 
 function friendCard(f, i, isPartner) {
@@ -881,8 +1070,10 @@ function friendsView() {
   const out = state.friends.filter(f => f.status === 'pending' && !f.incoming);
   const code = demo ? demoCtl.myCode() : me().friend_code;
   return `<section class="hero">${heroArt()}<h1>Amigos</h1><p>Espie o diário de quem você segue. O que estiver marcado "só pra mim" não aparece para ninguém.</p></section>
-    ${inc.length ? `<h2 class="sec">Pedidos de amizade</h2><div class="list">${inc.map(f => `<div class="req"><span class="face" style="background:${esc(f.color)}">${face(f)}</span><div><b>${esc(first(f))}</b><p class="muted small">quer ver seu diário e mostrar o dela</p></div><button class="btn" data-accept="${esc(f.id)}">Aceitar</button><button class="btn ghost" data-decline="${esc(f.id)}" aria-label="Recusar">×</button></div>`).join('')}</div>` : ''}
+    ${inc.length ? `<h2 class="sec">Pedidos de amizade</h2><div class="list">${inc.map(f => `<div class="req"><span class="face" style="background:${esc(f.color)}">${face(f)}</span><div><b>${esc(first(f))}</b><p class="muted small">quer trocar diários com você</p></div><button class="btn" data-accept="${esc(f.id)}">Aceitar</button><button class="btn ghost" data-decline="${esc(f.id)}" aria-label="Recusar">×</button></div>`).join('')}</div>` : ''}
+    ${socialInbox()}
     <div class="list" style="margin-top:12px">${[p ? friendCard(p, 0, true) : '', ...acc.map((f, i) => friendCard(f, i + 1))].join('')}</div>
+    ${socialOut()}
     ${out.length ? `<p class="muted small" style="margin-top:12px">Esperando aceitar: ${out.map(f => esc(first(f) || 'alguém')).join(', ')}</p>` : ''}
     <div class="add-friend">
       <h2>Adicionar amigo</h2>
@@ -1146,6 +1337,11 @@ function render() {
 
 view.addEventListener('click', async e => {
   const t = e.target;
+  const rx = t.closest('[data-react]'); if (rx) { e.stopPropagation(); return reactSheet(state.entries.find(x => x.id === rx.dataset.react)); }
+  const ia = t.closest('[data-ind-a]'); if (ia) return answerInd(ia.dataset.id, ia.dataset.indA);
+  const di = t.closest('[data-duel]'); if (di) { const d = state.duels.find(x => x.id === di.dataset.duel); return d && (bothDone(d) ? duelResult(d) : duelSheet(d)); }
+  if (t.closest('[data-act="duel-new"]')) return duelNew();
+  if (t.closest('[data-act="ind-more"]')) { showAllSent = true; return render(); }
   const entry = t.closest('[data-entry]');
   if (entry) { const en = state.entries.find(x => x.id === entry.dataset.entry); return blind(en) ? coupleSheet(en) : titleSheet(en); }
   const duo = t.closest('[data-duo]'); if (duo) return coupleSheet(togetherItems().find(x => key(x) === duo.dataset.duo));

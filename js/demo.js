@@ -1,6 +1,6 @@
 // Modo prévia: imita o Supabase e o TMDB com dados de exemplo, guardados só neste aparelho.
 // Serve para ver o visual e o fluxo antes de criar as contas. Some sozinho quando o config.js é preenchido.
-import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste, alerts } from './api.js';
+import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste, alerts, social } from './api.js';
 
 const T = 'u-tulio', I = 'u-isadora', L = 'u-lucas', M = 'u-marina';
 const KEY = 'tutscine-demo-v4';
@@ -113,13 +113,23 @@ function seedSolo(meName = 'Túlio', keep) {
 let db;
 function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; } if (!db) db = { onboarded: false, step: 'account' }; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { } }
+// Na prévia, o Lucas já mandou uma indicação para você
+function seedSocial() {
+  if (db.indications || !db.me) return;
+  db.indications = [{ id: 'ind-1', from_user: L, to_user: db.me, tmdb_id: 3, media_type: 'movie', title: 'Divertida Mente 2', poster_path: null, year: 2024, note: 'Se não chorar, devolvo teu dinheiro.', status: 'nova', verdict: null, created_at: new Date(Date.now() - 36e5).toISOString() }];
+  db.reactions = []; db.duels = [];
+}
+const notifyMe = (actor, kind, payload) => { const a = { id: uid(), couple_id: 'c1', actor, kind, payload: { ...payload, for: db.me }, created_at: new Date().toISOString() }; db.activity.unshift(a); sync(); pushActivity(a); };
 function sync() {
+  seedSocial();
   save();
   state.user = { id: db.me, email: 'previa@tutscine', gender: db.gender || null };
   // Imita as regras do banco: vejo o meu, o do par e o dos amigos aceitos, menos o "só pra mim"
   const fr = (db.friends || []).filter(f => f.status === 'accepted').map(f => f.id);
   const visible = e => e.user_id === db.me || (!e.private && ((db.members || []).some(m => m.id === e.user_id) || fr.includes(e.user_id)));
-  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => String(b.watched_on || '').localeCompare(String(a.watched_on || ''))), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [], alerts: (db.alerts || []).filter(a => a.user_id === db.me) });
+  Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => String(b.watched_on || '').localeCompare(String(a.watched_on || ''))), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [], alerts: (db.alerts || []).filter(a => a.user_id === db.me),
+    social: true, indications: (db.indications || []).filter(x => x.from_user === db.me || x.to_user === db.me), reactions: db.reactions || [],
+    duels: (db.duels || []).filter(d => d.a === db.me || d.b === db.me).map(d => ({ ...d, ra: d.a_done && d.b_done || d.a === db.me ? d.ra : {}, rb: d.a_done && d.b_done || d.b === db.me ? d.rb : {} })) });
   emit();
 }
 const wait = (ms = 120) => new Promise(r => setTimeout(r, ms));
@@ -146,6 +156,7 @@ export function installDemo() {
     const i = db.entries.findIndex(e => e.user_id === db.me && e.media_type === t.media_type && e.tmdb_id === t.tmdb_id);
     const row = { ...(db.entries[i] || { id: uid(), user_id: db.me, private: false, season_ratings: {}, progress: null, created_at: new Date().toISOString() }), tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, ...f };
     if (i >= 0) db.entries[i] = row; else db.entries.push(row);
+    if (row.rating != null && !row.private) (db.indications || []).filter(x => x.to_user === db.me && x.tmdb_id === row.tmdb_id && x.media_type === row.media_type && x.verdict == null && x.status !== 'doido').forEach(x => { x.verdict = row.rating; if (x.status === 'nova') x.status = 'bora'; });
     sync();
   };
   entries.remove = async id => { db.entries = db.entries.filter(e => e.id !== id); sync(); };
@@ -173,6 +184,28 @@ export function installDemo() {
       db.activity.unshift(r); sync(); pushActivity(r);
     }, 2500);
   };
+  // Brincadeiras entre amigos: na prévia, o amigo responde sozinho
+  social.indicate = async (to, t, note) => {
+    const x = { id: uid(), from_user: db.me, to_user: to, tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, note, status: 'nova', verdict: null, created_at: new Date().toISOString() };
+    db.indications.unshift(x); sync();
+    setTimeout(() => { x.status = 'bora'; notifyMe(to, 'indica_resp', { title: x.title, status: 'bora' }); }, 2500);
+    setTimeout(() => { x.verdict = 9; notifyMe(to, 'veredito', { title: x.title, rating: 9 }); }, 6000);
+  };
+  social.answer = async (id, status) => {
+    const x = db.indications.find(i => i.id === id); if (!x) return;
+    x.status = status;
+    const e = db.entries.find(e => e.user_id === db.me && e.tmdb_id === x.tmdb_id && e.media_type === x.media_type && e.rating != null);
+    if (status === 'conoco' && e) x.verdict = e.rating;
+    sync();
+  };
+  social.dismiss = async id => { db.indications = db.indications.filter(i => i.id !== id); sync(); };
+  social.react = async (entry_id, sticker) => { db.reactions = db.reactions.filter(r => !(r.entry_id === entry_id && r.user_id === db.me)); if (sticker) db.reactions.push({ entry_id, user_id: db.me, sticker, created_at: new Date().toISOString() }); sync(); };
+  social.duel = async (b, items) => {
+    const d = { id: uid(), a: db.me, b, items, ra: {}, rb: {}, a_done: false, b_done: false, created_at: new Date().toISOString() };
+    db.duels.unshift(d); sync();
+    setTimeout(() => { items.forEach((t, i) => d.rb[`${t.media_type}:${t.tmdb_id}`] = i % 4 === 3 ? null : [9, 7, 4, 8, 6, 10, 5][i % 7]); d.b_done = true; sync(); if (d.a_done) notifyMe(b, 'duelo_fim', { id: d.id }); }, 3000);
+  };
+  social.duelRate = async (id, ratings) => { const d = db.duels.find(x => x.id === id); if (!d) return; if (d.a === db.me) { d.ra = ratings; d.a_done = true; } else { d.rb = ratings; d.b_done = true; } sync(); };
   couples.leave = async () => {
     const name = db.members.find(m => m.id === db.me)?.display_name;
     const keep = db.entries.filter(e => e.user_id === db.me).map(e => ({ ...e, user_id: T, together: false }));
@@ -187,9 +220,9 @@ export function installDemo() {
     sync();
   };
 
-  watch.add = async (t, level = 2) => {
+  watch.add = async (t, level = 2, note = '') => {
     let row = db.watch.find(w => w.media_type === t.media_type && w.tmdb_id === t.tmdb_id);
-    if (!row) { row = { id: uid(), couple_id: 'c1', tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, runtime: t.runtime, genre_ids: t.genre_ids || [], note: '', suggested_by: db.me, created_at: new Date().toISOString() }; db.watch.unshift(row); }
+    if (!row) { row = { id: uid(), couple_id: 'c1', tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, runtime: t.runtime, genre_ids: t.genre_ids || [], note, suggested_by: db.me, created_at: new Date().toISOString() }; db.watch.unshift(row); }
     await watch.interest(row.id, level);
     return row;
   };

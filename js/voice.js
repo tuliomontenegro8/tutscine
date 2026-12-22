@@ -28,7 +28,7 @@ export const loadingLine = () => pick([
 // "Aí é loucura": nota 10 ou casal que discorda feio
 export function afterRating(r, name, count) {
   if (r === 10) return pick(['Aí é loucura! 10 cravado.', 'Nota 10? Aí é loucura!']);
-  if (r != null && r <= 1) return pick(['Aí é loucura… nota ' + fmt(r) + '? A verdade tem que ser dita.', 'Eita. Nem a pipoca salvou.']);
+  if (r != null && r <= 2) return pick(['No me gusta. A verdade tem que ser dita.', 'Aí é loucura… nota ' + fmt(r) + '?', 'Eita. Nem a pipoca salvou.']);
   if ([10, 25, 50, 88, 100, 150, 200, 300, 500].includes(count)) return `${count} títulos no seu Cine. ${issoE(name)}`;
   return null;
 }

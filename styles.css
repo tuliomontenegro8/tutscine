@@ -621,3 +621,56 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
   .flake { color: #5fbfba; }
 }
 .taste-lead { margin: -6px 0 12px; font-weight: 600; color: var(--tiffany-ink); }
+
+/* Entre amigos: indicações, moral, duelo, reações */
+.pick-friends { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+.pick-friends button { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; }
+.pick-friends button[aria-pressed="true"] { border-color: var(--tiffany); background: var(--tiffany-soft); }
+.ind-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.ind-ideas .chip-love { background: var(--surface-2); }
+.ind-card { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; padding: 12px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); text-align: left; border: 0; color: var(--ink); width: 100%; }
+.ind-card .poster { width: 64px; }
+.ind-card h3 { margin: 2px 0 4px; font-size: 17px; }
+.ind-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.duel-card .duel-ico { font-size: 34px; display: grid; place-items: center; height: 64px; background: var(--tiffany-soft); border-radius: 14px; }
+.social { margin-top: 22px; display: grid; gap: 12px; }
+.moral { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; padding: 14px 16px; border-radius: var(--radius); background: var(--panel); color: #fff; }
+.moral b { display: block; font-size: 34px; line-height: 1; color: var(--tiffany); }
+.moral small { color: rgba(255,255,255,.7); }
+.moral p { margin: 0; font-weight: 600; }
+.moral .muted { color: rgba(255,255,255,.6); }
+.sent { gap: 8px; }
+.sent-row { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius-s); background: var(--surface); }
+.sent-row .poster { width: 44px; }
+.sent-row h3 { font-size: 15px; margin: 0; }
+.sent-row p { margin: 2px 0 0; }
+.duel-box { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 8px; }
+.duel-box .sec { margin: 0; }
+.duel-row { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: var(--radius-s); border: 2px solid var(--line); background: var(--bg); color: var(--ink); font-weight: 600; }
+.duel-row b { color: var(--tiffany-ink); }
+.duel { display: grid; justify-items: center; text-align: center; gap: 6px; }
+.duel-poster { width: 150px; }
+.duel .rate { display: flex; align-items: center; gap: 12px; width: 100%; }
+.duel .rate input { flex: 1; }
+.duel .rate b { font-size: 26px; min-width: 2.2em; }
+.duel .btns { width: 100%; }
+.duel-res { text-align: center; display: grid; gap: 4px; margin-bottom: 14px; }
+.duel-pct { font-size: 64px; line-height: 1; color: var(--tiffany-ink); }
+.duel-table { display: grid; gap: 4px; margin-bottom: 14px; font-size: 14px; }
+.duel-table > div { display: grid; grid-template-columns: 1fr 70px 70px; gap: 6px; padding: 6px 8px; border-radius: 10px; background: var(--surface); }
+.duel-table b { text-align: center; }
+.duel-table .dt-h { background: none; }
+.reacts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.rx { width: 28px; height: 28px; border-radius: 50%; background: var(--tiffany-soft); display: inline-grid; place-items: center; }
+.rx .stk { width: 24px; height: 24px; }
+.rx.add { width: auto; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--tiffany-ink); background: var(--surface-2); }
+.react-pick button { width: 64px; height: 64px; }
+.conoco { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: lowercase; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 1px 7px; }
+/* Triple T */
+.ttt { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; gap: .08em; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 214, 236, .92), rgba(206, 176, 255, .85)); font: 800 italic 92px/1 Georgia, 'Times New Roman', serif; transition: opacity .5s; }
+.ttt span { color: #fff; text-shadow: 0 4px 18px rgba(160, 60, 160, .45); animation: ttt-in .6s var(--ease) both; transform-origin: bottom; }
+.ttt span:nth-child(2) { font-size: 1.45em; animation-delay: .12s; color: #ffe6f4; }
+.ttt span:nth-child(3) { animation-delay: .24s; }
+.ttt.out { opacity: 0; }
+@keyframes ttt-in { from { opacity: 0; transform: translateY(30px) rotate(-12deg) scale(.6); } }

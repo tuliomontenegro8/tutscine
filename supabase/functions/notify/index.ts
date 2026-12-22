@@ -18,6 +18,12 @@ const text = (who: string, a: any, blind = false) => {
     case 'match': return { body: `Deu match: ${t}`, url: './#/decidir' };
     case 'stream': return { body: `🍿 ${t} chegou no streaming${a.payload?.providers?.length ? ': ' + a.payload.providers.slice(0, 3).join(', ') : ''}!`, url: './' };
     case 'shared': return { body: `${who} deu a nota do casal para ${t}`, url: './#/juntos' };
+    case 'indica': return { body: `💌 ${who} te indicou ${t || 'um filme'}${a.payload?.note ? `: “${a.payload.note}”` : ''}`, url: './#/amigos' };
+    case 'indica_resp': return { body: a.payload?.status === 'bora' ? `${who} topou sua indicação: ${t}. Bora ver!` : a.payload?.status === 'conoco' ? `${who} já tinha visto ${t}. ¡Conoco!` : `${who} sobre ${t}: “Tá doido?”`, url: './#/amigos' };
+    case 'veredito': return { body: `O veredito de ${who} sobre ${t}: ${String(a.payload?.rating ?? '').replace('.', ',')}`, url: './#/amigos' };
+    case 'reacao': return { body: `${who} reagiu ao seu registro de ${t}`, url: './' };
+    case 'duelo': return { body: `⚔️ ${who} te desafiou pra um duelo de gosto`, url: './#/amigos' };
+    case 'duelo_fim': return { body: `⚔️ Saiu o resultado do duelo com ${who}!`, url: './#/amigos' };
     case 'love': return a.payload?.q === 'ask' ? { body: `${who} quer saber: Você me ama? 💘`, url: './#/juntos' } : { body: `${who} respondeu: “${a.payload?.text ?? ''}”`, url: './#/juntos' };
     default: return { body: `${who} mexeu no Tutscine`, url: './' };
   }
@@ -29,7 +35,7 @@ Deno.serve(async req => {
   const { data: who } = await db.from('profiles').select('display_name').eq('id', a.actor).single();
   const { data: members } = await db.from('couple_members').select('user_id').eq('couple_id', a.couple_id).neq('user_id', a.actor);
   // Aviso de streaming é pessoal: vai só para quem pediu
-  const ids = a.kind === 'stream' ? [a.payload?.for].filter(Boolean) : (members ?? []).map(m => m.user_id);
+  const ids = a.payload?.for ? [a.payload.for] : a.kind === 'stream' ? [] : (members ?? []).map(m => m.user_id);
   if (!ids.length) return new Response('ninguém para avisar');
   const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', ids);
   const name = (who?.display_name ?? 'Alguém').split(' ')[0];

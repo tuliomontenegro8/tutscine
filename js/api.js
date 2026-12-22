@@ -35,6 +35,7 @@ export const state = {
   members: [],         // perfis [{ id, display_name, color, friend_code }]
   friends: [],         // amigos de fora do casal [{ id, display_name, color, status, incoming }]
   activity: [],        // avisos do casal (sininho)
+  indications: [], duels: [], reactions: [], social: false,
   entries: [],
   shared: [],
   watch: [],
@@ -97,6 +98,8 @@ export async function refresh() {
   Object.assign(state, { entries, shared, watch, interest });
   // Avisos de streaming: se o banco ainda não tem a tabela, segue sem
   { const r = await sb.from('stream_alerts').select('*').eq('user_id', state.user.id); state.alerts = r.error ? [] : r.data; }
+  // Brincadeiras entre amigos (se o banco ainda não tem as tabelas, segue sem)
+  await loadSocial();
   state.session = sessions[0] || null;
   state.votes = state.session
     ? must(await sb.from('decide_votes').select('*').eq('session_id', state.session.id))
@@ -160,9 +163,9 @@ export const shared = {
 };
 
 export const watch = {
-  add: async (t, level = 2) => {
+  add: async (t, level = 2, note) => {
     const row = must(await sb.from('watchlist').upsert(
-      { ...base(), ...pick(t), runtime: t.runtime || null, genre_ids: t.genre_ids || [], suggested_by: state.user.id },
+      { ...base(), ...pick(t), runtime: t.runtime || null, genre_ids: t.genre_ids || [], suggested_by: state.user.id, ...(note ? { note } : {}) },
       { onConflict: 'couple_id,media_type,tmdb_id', ignoreDuplicates: false }).select().single());
     await watch.interest(row.id, level);
     return row;
@@ -170,6 +173,30 @@ export const watch = {
   interest: (watch_id, level) => sb.from('watch_interest').upsert(
     { watch_id, ...base(), user_id: state.user.id, level }, { onConflict: 'watch_id,user_id' }).then(must).then(refresh),
   remove: id => sb.from('watchlist').delete().eq('id', id).then(must).then(refresh),
+};
+
+// Indicações, duelos e reações entre amigos
+export async function loadSocial() {
+  const [ind, du, re] = await Promise.all([
+    sb.from('indications').select('*').order('created_at', { ascending: false }).limit(200),
+    sb.from('my_duels').select('*').order('created_at', { ascending: false }).limit(30),
+    sb.from('reactions').select('*'),
+  ]);
+  state.social = !ind.error;
+  state.indications = ind.error ? [] : ind.data;
+  state.duels = du.error ? [] : du.data;
+  state.reactions = re.error ? [] : re.data;
+}
+const slim = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: t.poster_path || null, year: t.year || null });
+export const social = {
+  indicate: (to, t, note) => sb.from('indications').insert({ to_user: to, ...slim(t), note: note || null }).then(must).then(refresh),
+  answer: (id, status) => sb.rpc('answer_indication', { p_id: id, p_status: status }).then(must).then(refresh),
+  dismiss: id => sb.from('indications').delete().eq('id', id).then(must).then(refresh),
+  react: (entry_id, sticker) => (sticker
+    ? sb.from('reactions').upsert({ entry_id, user_id: state.user.id, sticker })
+    : sb.from('reactions').delete().eq('entry_id', entry_id).eq('user_id', state.user.id)).then(must).then(refresh),
+  duel: (b, items) => sb.from('duels').insert({ b, items: items.map(slim) }).then(must).then(refresh),
+  duelRate: (id, ratings) => sb.rpc('duel_rate', { p_id: id, p_ratings: ratings }).then(must).then(refresh),
 };
 
 export const friends = {
