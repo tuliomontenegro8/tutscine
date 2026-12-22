@@ -548,39 +548,49 @@ function tasteUpdateInvite() {
 }
 function tasteSheet() {
   const t = { vibes: [], nope: [], kind: 'both', origin: 'tanto', loved: [], ...(migrateTaste(myTaste) || {}) };
-  let step = 0, picks = null;
+  let step = 0;
+  const picks = { movie: null, tv: null };
+  const lovedTypes = () => t.kind === 'movie' ? ['movie'] : t.kind === 'tv' ? ['tv'] : ['movie', 'tv'];
+  const total = () => 3 + lovedTypes().length;
+  const ofN = n => `<p class="eyebrow">${n} de ${total()}</p>`;
   const chips = (sel, avoid = []) => `<div class="vibes">${GENRES.filter(v => !avoid.includes(v.id)).map(v => `<button type="button" class="vibe" data-v="${v.id}" aria-pressed="${sel.includes(v.id)}"><span class="ge">${v.emoji}</span><span>${esc(v.label)}</span></button>`).join('')}</div>`;
   const seg = (id, val, opts) => `<div class="seg wrap" data-seg="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
   const steps = [
-    () => `<p class="eyebrow">1 de 4</p><h2>Eiii, jogador! Do que você gosta?</h2><p class="muted">Um gênero por vez: dá pra amar suspense e fugir de terror. Marque quantos quiser.</p>${chips(t.vibes)}`,
-    () => `<p class="eyebrow">2 de 4</p><h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Isso nunca vai aparecer nas suas sugestões. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
-    () => `<p class="eyebrow">3 de 4</p><h2>Seu jeito de assistir</h2><p class="lbl">Filmes ou séries?</p>${seg('kind', t.kind, [['movie', 'Filmes'], ['tv', 'Séries'], ['both', 'Os dois']])}
+    () => `${ofN(1)}<h2>Eiii, jogador! Do que você gosta?</h2><p class="muted">Um gênero por vez: dá pra amar suspense e fugir de terror. Marque quantos quiser.</p>${chips(t.vibes)}`,
+    () => `${ofN(2)}<h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Isso nunca vai aparecer nas suas sugestões. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
+    () => `${ofN(3)}<h2>Seu jeito de assistir</h2><p class="lbl">Filmes ou séries?</p>${seg('kind', t.kind, [['movie', 'Filmes'], ['tv', 'Séries'], ['both', 'Os dois']])}
       <p class="lbl">Nacional ou gringo?</p>${seg('origin', t.origin, [['br', 'Nacional'], ['gringo', 'Gringo'], ['tanto', 'Tanto faz']])}
       <p class="lbl">Quais streamings você tem? <span class="muted small">(opcional)</span></p>${svcChips(t.services || [])}
       <label class="switch-row foco-row"><span><b>Ligar o Modo foco?</b><small class="muted">Pra quem se distrai fácil ou tem TDAH: lembretes gentis, recadinhos carinhosos, menos animação, letra maior e menos opções por vez. Dá pra mudar quando quiser.</small></span><input type="checkbox" id="t-foco" ${prefs.foco ? 'checked' : ''}></label>`,
-    () => `<p class="eyebrow">4 de 4</p><h2>Já viu e amou algum destes?</h2><p class="muted">Toque nos que você ama. Eles viram ponto de partida das suas recomendações.</p>
-      <div class="loved" id="loved">${picks ? picks.map((x, i) => `<button type="button" data-i="${i}" aria-pressed="${t.loved.some(l => key(l) === key(x))}">${poster(x, 'w185')}<span>${esc(x.title)}</span></button>`).join('') : '<p class="muted small">Carregando…</p>'}</div>`,
   ];
-  const draw = s => {
-    $('#tb', s).innerHTML = steps[step]();
-    $('#t-next', s).textContent = step === steps.length - 1 ? 'Pronto!' : 'Continuar';
-    $('#t-back', s).hidden = step === 0;
-    if (step === 3 && !picks) loadPicks(s);
+  // "Já vi e amei": uma página para filmes e outra para séries (só as que a pessoa assiste)
+  const lovedPage = ty => {
+    const n = 4 + lovedTypes().indexOf(ty), list = picks[ty];
+    return `${ofN(n)}<h2>${ty === 'movie' ? 'Filmes que você já viu e amou' : 'Séries que você já viu e amou'}</h2><p class="muted">Toque nos que você ama. Eles viram ponto de partida das suas indicações. Se nenhum for, é só seguir.</p>
+      <div class="loved" id="loved">${list ? list.map((x, i) => `<button type="button" data-i="${i}" aria-pressed="${t.loved.some(l => key(l) === key(x))}">${poster(x, 'w185')}<span>${esc(x.title)}</span></button>`).join('') : '<p class="muted small">Carregando…</p>'}</div>`;
   };
-  async function loadPicks(s) {
-    const types = t.kind === 'movie' ? ['movie'] : t.kind === 'tv' ? ['tv'] : ['movie', 'tv'];
+  const curType = () => step >= 3 ? lovedTypes()[step - 3] : null;
+  const draw = s => {
+    const ty = curType();
+    $('#tb', s).innerHTML = ty ? lovedPage(ty) : steps[step]();
+    $('#t-next', s).textContent = step === total() - 1 ? 'Pronto!' : 'Continuar';
+    $('#t-back', s).hidden = step === 0;
+    if (ty && !picks[ty]) loadPicks(s, ty);
+  };
+  async function loadPicks(s, ty) {
     const seen = new Set();
-    const all = [];
-    await Promise.all(types.map(async ty => {
-      const g = genresOf(t.vibes, ty);
-      const p = { sort_by: 'vote_count.desc', 'vote_average.gte': '7' };
-      if (g.length) p.with_genres = g.join('|');
-      if (t.origin === 'br') p.with_origin_country = 'BR';
-      try { all.push(...(await movies.discover(ty, p))); } catch (e) { console.warn(e); }
-    }));
-    if (all.length < 6) try { all.push(...(await movies.trending())); } catch {}
-    picks = all.filter(x => !seen.has(key(x)) && seen.add(key(x))).sort(() => Math.random() - .5).slice(0, 12);
-    if (step === 3) draw(s);
+    // o que já estava marcado aparece primeiro, para dar pra desmarcar
+    const all = t.loved.filter(l => l.media_type === ty).map(l => ({ ...l, poster_path: l.poster_path || null }));
+    const g = genresOf(t.vibes, ty);
+    const p = { sort_by: 'vote_count.desc', 'vote_average.gte': '7' };
+    if (g.length) p.with_genres = g.join('|');
+    if (t.origin === 'br') p.with_origin_country = 'BR';
+    let found = [];
+    try { found = await movies.discover(ty, p); } catch (e) { console.warn(e); }
+    if (found.length < 6) try { found.push(...(await movies.trending()).filter(x => x.media_type === ty)); } catch {}
+    all.push(...found.sort(() => Math.random() - .5));
+    picks[ty] = all.filter(x => !seen.has(key(x)) && seen.add(key(x))).slice(0, 15);
+    if (curType() === ty) draw(s);
   }
   openSheet(`${head('Seu gosto')}<div id="tb" class="taste"></div>
     <div class="taste-nav"><button class="btn ghost" id="t-back">Voltar</button><button class="btn" id="t-next">Continuar</button></div>
@@ -590,16 +600,16 @@ function tasteSheet() {
       const v = e.target.closest('.vibe');
       if (v) { const arr = step === 0 ? t.vibes : t.nope; const id = v.dataset.v; const k = arr.indexOf(id); k < 0 ? arr.push(id) : arr.splice(k, 1); v.setAttribute('aria-pressed', k < 0); return; }
       const sb = e.target.closest('[data-seg] button');
-      if (sb) { t[sb.parentElement.dataset.seg] = sb.dataset.v; $$('button', sb.parentElement).forEach(x => x.setAttribute('aria-pressed', x === sb)); picks = null; return; }
+      if (sb) { t[sb.parentElement.dataset.seg] = sb.dataset.v; $$('button', sb.parentElement).forEach(x => x.setAttribute('aria-pressed', x === sb)); picks.movie = picks.tv = null; const eb = $('#tb .eyebrow', s); if (eb) eb.textContent = `3 de ${total()}`; return; }
       if (e.target.id === 't-foco') { setPref('foco', e.target.checked); return; }
       const sv = e.target.closest('[data-svc]'); if (sv) { t.services = t.services || []; const k = t.services.indexOf(sv.dataset.svc); k < 0 ? t.services.push(sv.dataset.svc) : t.services.splice(k, 1); sv.setAttribute('aria-pressed', k < 0); return; }
       const lv = e.target.closest('#loved [data-i]');
-      if (lv) { const x = picks[+lv.dataset.i]; const k = t.loved.findIndex(l => key(l) === key(x)); k < 0 ? t.loved.push({ tmdb_id: x.tmdb_id, media_type: x.media_type, title: x.title }) : t.loved.splice(k, 1); lv.setAttribute('aria-pressed', k < 0); }
+      if (lv) { const x = picks[curType()][+lv.dataset.i]; const k = t.loved.findIndex(l => key(l) === key(x)); k < 0 ? t.loved.push({ tmdb_id: x.tmdb_id, media_type: x.media_type, title: x.title, poster_path: x.poster_path || null }) : t.loved.splice(k, 1); lv.setAttribute('aria-pressed', k < 0); }
     };
     $('#t-back', s).onclick = () => { step--; draw(s); };
     $('#t-next', s).onclick = async () => {
       if (step === 0) t.nope = t.nope.filter(x => !t.vibes.includes(x));
-      if (step < steps.length - 1) { step++; return draw(s); }
+      if (step < total() - 1) { step++; return draw(s); }
       myTaste = { ...t, done: true, v: TASTE_V, at: new Date().toISOString() };
       await taste.save(myTaste);
       closeSheet(); go('#/decidir'); lastRoute = ''; render();
