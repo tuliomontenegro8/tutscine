@@ -124,6 +124,7 @@ const MINV = { pipoca: 6, bom: 6.6, top: 7.4 };
 
 function score(t, R, type) {
   const ids = t.genre_ids || [];
+  const af = R.affinity?.get(key(t));
   const has = gs => genresOf(gs, type).some(g => ids.includes(g));
   let s = 0;
   R.genres.forEach(g => { if (has([g])) s += 3; });
@@ -136,6 +137,7 @@ function score(t, R, type) {
   if (R.weight === 'leve') s += ids.some(i => HEAVY[type].includes(i)) ? -2 : ids.some(i => LIGHT[type].includes(i)) ? 1 : 0;
   if (R.weight === 'pesado') s += ids.some(i => HEAVY[type].includes(i)) ? 1 : 0;
   s += (t.vote || 0) / 2.5;
+  if (af) s += af.w; // parecido com o que vocês deram nota alta (ou baixa, que pesa contra)
   return s;
 }
 function why(t, R, type, from) {
@@ -145,6 +147,8 @@ function why(t, R, type, from) {
   if (from === 'lista') parts.push('da sua lista');
   if (gl.length) parts.push(gl.slice(0, 2).join(' + '));
   else { const l = ids.map(i => labelOf(i, type)).filter(Boolean)[0]; if (l) parts.push(l); }
+  const af = R.affinity?.get(key(t));
+  if (af && af.w > 0) parts.push(af.why);
   if (R.likes.some(g => genresOf([g], type).some(x => ids.includes(x))) && !gl.length) parts.push('combina com seu gosto');
   return parts.join(' · ');
 }
@@ -152,6 +156,7 @@ function why(t, R, type, from) {
 // Sempre tenta fechar as opções, mas sem nunca largar o gênero escolhido
 export async function buildCandidates(a, want = 8, taste = null) {
   const R = plan(a, taste);
+  R.affinity = await affinity(R.types);
   const seen = new Set(state.entries.filter(e => e.user_id === state.user.id || state.members.some(m => m.id === e.user_id)).map(key).concat(state.shared.map(key)));
   const inList = new Set(state.watch.map(key));
   const out = [];
@@ -173,7 +178,12 @@ export async function buildCandidates(a, want = 8, taste = null) {
       .sort((x, y) => y.s - x.s).map(x => x.w);
     if (R.source !== 'novo') fromList(true).slice(0, R.source === 'lista' ? per : Math.ceil(per / 2)).forEach(t => addT(t, 'lista'));
 
-    // 2) Novidades do TMDB
+    // 2) Parecidos com o que vocês deram nota alta, desde que sejam do gênero escolhido
+    if (R.source !== 'lista') [...R.affinity.values()].filter(x => x.w > 0 && x.t.media_type === type).sort((x, y) => score(y.t, R, type) - score(x.t, R, type))
+      .filter(x => !seen.has(key(x.t)) && !inList.has(key(x.t)) && okGenre(x.t) && okYear(x.t, R) && okOrigin(x.t, R) && (x.t.vote || 0) >= (MINV[R.acclaim] || 6.6) - .3)
+      .slice(0, Math.ceil(per / 2)).forEach(x => addT(x.t, 'nota'));
+
+    // 3) Novidades do TMDB
     const yr = YEARS[R.era], dk = type === 'movie' ? 'primary_release_date' : 'first_air_date';
     const base = { sort_by: 'popularity.desc', 'vote_average.gte': String(MINV[R.acclaim] || 6.6), 'vote_count.gte': R.origin === 'br' ? '30' : type === 'movie' ? '250' : '120' };
     if (gids.length) base.with_genres = gids.join('|');
@@ -209,6 +219,28 @@ export async function buildCandidates(a, want = 8, taste = null) {
     if (out.length < limit) fromList(false).forEach(t => addT(t, 'lista', true));
   }
   return out.slice(0, want);
+}
+
+// Usa as notas de quem está decidindo: títulos parecidos com o que levou nota ≥ 8 ganham pontos,
+// parecidos com o que levou nota ≤ 4 perdem. (Sem IA: recomendações públicas do TMDB.)
+const fmt = r => String(Math.round(r * 10) / 10).replace('.', ',');
+async function affinity(types) {
+  const who = new Set([state.user.id, ...state.members.map(m => m.id)]);
+  const rated = state.entries.filter(e => who.has(e.user_id) && e.rating != null && types.includes(e.media_type));
+  const top = rated.filter(e => e.rating >= 8).sort((x, y) => y.rating - x.rating || String(y.watched_on).localeCompare(String(x.watched_on))).slice(0, 5);
+  const low = rated.filter(e => e.rating <= 4).sort((x, y) => x.rating - y.rating).slice(0, 2);
+  const map = new Map();
+  await Promise.all([...top, ...low].map(async e => {
+    try {
+      (await movies.recommend(e.media_type, e.tmdb_id)).slice(0, 15).forEach((t, i) => {
+        const w = (e.rating >= 8 ? (e.rating - 6) : -(6 - e.rating)) * (1 - i / 30);
+        const cur = map.get(key(t));
+        if (!cur) map.set(key(t), { t, w, why: `parecido com ${e.title} (nota ${fmt(e.rating)})` });
+        else cur.w += w / 2;
+      });
+    } catch (err) { console.warn(err); }
+  }));
+  return map;
 }
 
 const pickT = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, year: t.year, poster_path: t.poster_path, genre_ids: t.genre_ids || [], runtime: t.runtime || null, vote: t.vote || 0, overview: (t.overview || '').slice(0, 280) });
