@@ -1,6 +1,6 @@
 // Modo prévia: imita o Supabase e o TMDB com dados de exemplo, guardados só neste aparelho.
 // Serve para ver o visual e o fluxo antes de criar as contas. Some sozinho quando o config.js é preenchido.
-import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste, alerts, social } from './api.js';
+import { state, emit, hooks, auth, couples, profile, entries, shared, watch, decide, movies, friends, pushActivity, taste, alerts, social, myList } from './api.js';
 
 const T = 'u-tulio', I = 'u-isadora', L = 'u-lucas', M = 'u-marina';
 const KEY = 'tutscine-demo-v4';
@@ -120,7 +120,15 @@ function seedSocial() {
   db.reactions = []; db.duels = [];
 }
 const notifyMe = (actor, kind, payload) => { const a = { id: uid(), couple_id: 'c1', actor, kind, payload: { ...payload, for: db.me }, created_at: new Date().toISOString() }; db.activity.unshift(a); sync(); pushActivity(a); };
+// Sem par, a lista do espaço solo é a lista pessoal (como no banco depois do update-listas)
+function seedList() {
+  if (!db.me || db.myList) return;
+  const solo = (db.members || []).length < 2;
+  db.myList = solo ? (db.watch || []).map(w => ({ ...w, user_id: db.me, level: (db.interest || []).find(x => x.watch_id === w.id && x.user_id === db.me)?.level || 2 })) : [];
+  if (solo) { db.watch = []; db.interest = []; }
+}
 function sync() {
+  seedList();
   seedSocial();
   save();
   state.user = { id: db.me, email: 'previa@tutscine', gender: db.gender || null };
@@ -128,6 +136,7 @@ function sync() {
   const fr = (db.friends || []).filter(f => f.status === 'accepted').map(f => f.id);
   const visible = e => e.user_id === db.me || (!e.private && ((db.members || []).some(m => m.id === e.user_id) || fr.includes(e.user_id)));
   Object.assign(state, { couple: db.couple, members: db.members || [], friends: db.friends || [], activity: db.activity || [], entries: (db.entries || []).filter(visible).sort((a, b) => String(b.watched_on || '').localeCompare(String(a.watched_on || ''))), shared: db.shared || [], watch: db.watch || [], interest: db.interest || [], session: db.session, votes: db.votes || [], alerts: (db.alerts || []).filter(a => a.user_id === db.me),
+    personalOK: true, myList: db.myList || [], listMatches: (db.members || []).length > 1 ? (db.myList || []).filter(x => x.tmdb_id % 3 === 0) : [],
     social: true, indications: (db.indications || []).filter(x => x.from_user === db.me || x.to_user === db.me), reactions: db.reactions || [],
     duels: (db.duels || []).filter(d => d.a === db.me || d.b === db.me).map(d => ({ ...d, ra: d.a_done && d.b_done || d.a === db.me ? d.ra : {}, rb: d.a_done && d.b_done || d.b === db.me ? d.rb : {} })) });
   emit();
@@ -185,6 +194,9 @@ export function installDemo() {
     }, 2500);
   };
   // Brincadeiras entre amigos: na prévia, o amigo responde sozinho
+  myList.add = async (t, level = 2, note = '') => { db.myList = db.myList.filter(x => !(x.tmdb_id === t.tmdb_id && x.media_type === t.media_type)); db.myList.unshift({ id: uid(), user_id: db.me, tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, runtime: t.runtime || null, genre_ids: t.genre_ids || [], note, level, created_at: new Date().toISOString() }); sync(); };
+  myList.level = async (id, level) => { const x = db.myList.find(i => i.id === id); if (x) x.level = level; sync(); };
+  myList.remove = async id => { db.myList = db.myList.filter(i => i.id !== id); sync(); };
   social.indicate = async (to, t, note) => {
     const x = { id: uid(), from_user: db.me, to_user: to, tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, poster_path: null, year: t.year, note, status: 'nova', verdict: null, created_at: new Date().toISOString() };
     db.indications.unshift(x); sync();
@@ -270,7 +282,7 @@ export function installDemo() {
     const no = (p.without_genres || '').split(',').filter(Boolean).map(Number);
     if (p.with_origin_country === 'BR') return C.filter(c => c.media_type === type && c.original_language === 'pt');
     return C.filter(c => c.media_type === type && (!g.length || c.genre_ids.some(x => g.includes(x))) && !c.genre_ids.some(x => no.includes(x))
-      && (!p['with_runtime.lte'] || !g.length || c.runtime <= +p['with_runtime.lte']));
+      && (!p['with_runtime.lte'] || c.runtime <= +p['with_runtime.lte']));
   };
   movies.trending = async () => C.slice(0, 12);
   movies.providers = async (type, id) => (await movies.details(type, id)).providers;
@@ -283,7 +295,7 @@ export function installDemo() {
     stage: () => db.onboarded ? 'done' : db.step,
     signUp: (name, gender) => { db = seedSolo(name || 'Você'); db.gender = gender || null; save(); },
     createCouple: name => { db.coupleName = name; db.step = 'invite'; save(); return 'T8TUTS'; },
-    partnerJoins: name => { const mine = db.entries.filter(e => e.user_id === T); const fr = db.friends; const w = db.watch, it = db.interest; const d = seed(db.myName, name || 'Isadora'); d.entries = d.entries.filter(e => e.user_id !== T || e.together).concat(mine.filter(e => !d.entries.some(x => x.user_id === T && x.tmdb_id === e.tmdb_id && x.media_type === e.media_type))); d.friends = fr; d.myName = db.myName; d.recovery = db.recovery; d.watch = w.concat(d.watch.filter(x => !w.some(y => y.tmdb_id === x.tmdb_id))); d.interest = it.concat(d.interest.filter(x => !it.some(y => y.watch_id === x.watch_id && y.user_id === x.user_id))); db = d; sync(); },
+    partnerJoins: name => { const mine = db.entries.filter(e => e.user_id === T); const fr = db.friends; const w = db.watch, it = db.interest; const d = seed(db.myName, name || 'Isadora'); d.entries = d.entries.filter(e => e.user_id !== T || e.together).concat(mine.filter(e => !d.entries.some(x => x.user_id === T && x.tmdb_id === e.tmdb_id && x.media_type === e.media_type))); d.friends = fr; d.myName = db.myName; d.recovery = db.recovery; d.myList = db.myList; d.watch = w.concat(d.watch.filter(x => !w.some(y => y.tmdb_id === x.tmdb_id))); d.interest = it.concat(d.interest.filter(x => !it.some(y => y.watch_id === x.watch_id && y.user_id === x.user_id))); db = d; sync(); },
     joinCouple: function () { this.partnerJoins('Isadora'); },
     myCode: () => 'TUTS88',
     myName: () => db.myName,

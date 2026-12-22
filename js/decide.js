@@ -48,6 +48,33 @@ const Q = {
     { v: 'zap', label: '📱 Vou ficar no zap, confesso', hint: 'algo fácil de acompanhar', fx: { acclaim: 'pipoca', weight: 'leve', max: 120 } },
     { v: 'foco', label: '🙌 Celular longe, foco total', hint: 'pode ser mais denso', fx: { acclaim: 'top' } },
   ]},
+  final: { title: 'Como você quer terminar a noite?', options: [
+    { v: 'sorrindo', label: '😄 Sorrindo à toa', hint: 'leve, gostoso, sem peso', fx: { weight: 'leve', boost: ['comedia', 'animacao', 'romance', 'familia'], avoid: ['terror', 'guerra'] } },
+    { v: 'pensando', label: '🤯 Pensando no filme até dormir', hint: 'roteiro esperto, final que mexe', fx: { acclaim: 'top', boost: ['misterio', 'ficcao', 'drama', 'suspense'] } },
+    { v: 'arrepiado', label: '😱 Com o coração acelerado', hint: 'tensão do começo ao fim', fx: { boost: ['suspense', 'terror', 'crime', 'misterio'] } },
+    { v: 'chorando', label: '🥲 Com o coração quentinho (ou chorando)', hint: 'história que emociona', fx: { weight: 'pesado', boost: ['drama', 'romance', 'historia'] } },
+    { v: 'eletrico', label: '⚡ Elétrico de adrenalina', hint: 'correria, explosão, aventura', fx: { boost: ['acao', 'aventura', 'ficcao'] } },
+  ]},
+  atencao: { title: 'Quanta atenção você tem pra dar hoje?', options: [
+    { v: 'toda', label: '🎯 Toda, celular longe', hint: 'pode ser denso e longo', fx: { acclaim: 'top' } },
+    { v: 'meia', label: '🙂 Metade, de boa', hint: 'nada muito complicado', fx: { max: 130 } },
+    { v: 'pouca', label: '📱 Pouca, vou dar umas olhadas no zap', hint: 'fácil de acompanhar', fx: { max: 115, acclaim: 'pipoca', weight: 'leve', avoid: ['misterio', 'ficcao', 'documentario'] } },
+  ]},
+  fama: { title: 'Famoso ou achado escondido?', options: [
+    { v: 'famoso', label: '🌟 Famoso, daqueles que todo mundo viu', hint: 'sucesso garantido', fx: { fame: 'famoso' } },
+    { v: 'achado', label: '💎 Achado escondido', hint: 'bem avaliado e pouco conhecido', fx: { fame: 'achado' } },
+    { v: 'tanto', label: 'Tanto faz', hint: '' },
+  ]},
+  naoquero: { title: 'E o que você NÃO quer hoje de jeito nenhum?', multi: true, hint: 'A verdade tem que ser dita. Marque o que quiser evitar.',
+    opts: () => [
+      { v: 'medo', label: '👻 Nada de susto', fx: { nope: ['terror'] } },
+      { v: 'choro', label: '😭 Nada de chorar', fx: { nope: ['guerra'], avoid: ['drama'], weight: 'leve' } },
+      { v: 'meloso', label: '💔 Nada de romance meloso', fx: { nope: ['romance'] } },
+      { v: 'desenho', label: '🎨 Nada de animação', fx: { nope: ['animacao'] } },
+      { v: 'longo', label: '⏳ Nada muito longo', fx: { max: 120, maxHard: true } },
+      { v: 'sangue', label: '🩸 Nada violento', fx: { nope: ['terror', 'guerra'], avoid: ['crime', 'acao'] } },
+      { v: 'tanto', label: '🤷 Tô aberto a tudo' },
+    ] },
   era: { title: 'De que época?', options: [
     { v: 'novo', label: 'Lançamentos', hint: 'dos últimos 3 anos' },
     { v: 'recente', label: 'Recente', hint: 'de 2010 para cá' },
@@ -80,11 +107,11 @@ const Q = {
 
 const n = ids => ids.length;
 export const MODES = [
-  { id: 'kickinho', name: 'Modo Kickinho', tag: 'decisão rápida', ids: ['kind', 'genero', 'energia', 'source'] },
-  { id: 'cafezinho', name: 'Modo Cafezinho', tag: 'sem pressa', ids: ['kind', 'genero', 'tempo', 'choro', 'cerebro', 'source'] },
-  { id: 'pendulo', name: 'Modo Pêndulo', tag: 'escolha pensada', ids: ['kind', 'genero', 'tempo', 'era', 'origin', 'lanche', 'choro', 'cerebro', 'celular', 'source'] },
-  { id: 'debuenas', name: 'Modo Tô de Buenas', tag: 'zero estresse', ids: ['kind', 'vibe', 'source'], preset: { weight: 'leve', acclaim: 'bom' } },
-  { id: 'advogada', name: 'Modo Advogada', tag: 'a verdade tem que ser dita: só coisa séria e bem avaliada', ids: ['kind', 'caso', 'origin', 'era', 'source'], preset: { weight: 'pesado', acclaim: 'top' } },
+  { id: 'kickinho', name: 'Modo Kickinho', tag: 'decisão rápida', ids: ['kind', 'genero', 'final', 'source'] },
+  { id: 'cafezinho', name: 'Modo Cafezinho', tag: 'sem pressa', ids: ['kind', 'genero', 'final', 'atencao', 'naoquero', 'source'] },
+  { id: 'pendulo', name: 'Modo Pêndulo', tag: 'escolha pensada', ids: ['kind', 'genero', 'tempo', 'final', 'atencao', 'fama', 'naoquero', 'lanche', 'era', 'source'] },
+  { id: 'debuenas', name: 'Modo Tô de Buenas', tag: 'zero estresse', ids: ['kind', 'vibe', 'energia', 'source'], preset: { weight: 'leve', acclaim: 'bom' } },
+  { id: 'advogada', name: 'Modo Advogada', tag: 'a verdade tem que ser dita: só coisa séria e bem avaliada', ids: ['kind', 'caso', 'fama', 'origin', 'era', 'source'], preset: { weight: 'pesado', acclaim: 'top' } },
 ].map(m => ({ ...m, hint: `${n(m.ids)} perguntas, ${m.tag}` }));
 export const presetFor = mode => ({ ...(MODES.find(m => m.id === mode)?.preset || {}) });
 export const questionsFor = mode => (MODES.find(m => m.id === mode) || MODES[0]).ids.map(id => ({ id, ...Q[id] }));
@@ -94,10 +121,17 @@ export const key = t => `${t.media_type}:${t.tmdb_id}`;
 
 // Junta as respostas num "plano de busca"
 function plan(a, taste) {
-  const R = { weight: a.weight || 'tanto', acclaim: a.acclaim || 'bom', max: null, boost: [], avoid: [], genres: [], era: a.era, origin: a.origin || 'tanto', source: a.source || 'mix' };
+  const R = { weight: a.weight || 'tanto', acclaim: a.acclaim || 'bom', max: null, boost: [], avoid: [], genres: [], hard: [], fame: null, era: a.era, origin: a.origin || 'tanto', source: a.source || 'mix' };
+  const fxs = [];
   for (const [qid, v] of Object.entries(a)) {
-    const q = Q[qid]; if (!q || q.multi) continue;
-    const fx = optionsOf(q, a)?.find(o => o.v === v)?.fx; if (!fx) continue;
+    const q = Q[qid]; if (!q) continue;
+    if (q.multi) { if (qid !== 'genero' && Array.isArray(v)) v.forEach(x => { const f = optionsOf(q, a)?.find(o => o.v === x)?.fx; if (f) fxs.push(f); }); continue; }
+    const f = optionsOf(q, a)?.find(o => o.v === v)?.fx; if (f) fxs.push(f);
+  }
+  for (const fx of fxs) {
+    if (fx.nope) R.hard.push(...fx.nope);
+    if (fx.fame) R.fame = fx.fame;
+    if (fx.maxHard) R.maxHard = true;
     if (fx.weight) R.weight = fx.weight;
     if (fx.acclaim) R.acclaim = fx.acclaim;
     if (fx.max) R.max = R.max ? Math.min(R.max, fx.max) : fx.max;
@@ -107,7 +141,7 @@ function plan(a, taste) {
   }
   if (Array.isArray(a.genero)) R.genres.push(...a.genero.filter(g => g !== 'tanto'));
   R.genres = [...new Set(R.genres)];
-  R.nope = (taste?.nope || []).filter(g => !R.genres.includes(g));
+  R.nope = [...new Set([...(taste?.nope || []), ...R.hard])].filter(g => !R.genres.includes(g));
   // Quem quer suspense e não marcou terror não recebe terror (e vice-versa vale para o "não desce")
   if (R.genres.includes('suspense') && !R.genres.includes('terror')) R.nope.push('terror');
   R.likes = taste?.vibes || [];
@@ -146,6 +180,7 @@ function why(t, R, type, from) {
   const gl = R.genres.filter(g => genresOf([g], type).some(x => ids.includes(x))).map(g => genre(g).label);
   const parts = [];
   if (from === 'lista') parts.push('da sua lista');
+  if (R.fame === 'achado' && from !== 'lista') parts.push('achado escondido');
   if (gl.length) parts.push(gl.slice(0, 2).join(' + '));
   else { const l = ids.map(i => labelOf(i, type)).filter(Boolean)[0]; if (l) parts.push(l); }
   const af = R.affinity?.get(key(t));
@@ -155,15 +190,15 @@ function why(t, R, type, from) {
 }
 
 // Sempre tenta fechar as opções, mas sem nunca largar o gênero escolhido
-export async function buildCandidates(a, want = 8, taste = null) {
+export async function buildCandidates(a, want = 8, taste = null, list = state.watch) {
   const R = plan(a, taste);
   R.affinity = await affinity(R.types);
   const seen = new Set(state.entries.filter(e => e.user_id === state.user.id || state.members.some(m => m.id === e.user_id)).map(key).concat(state.shared.map(key)));
-  const inList = new Set(state.watch.map(key));
+  const inList = new Set([...state.watch, ...(state.myList || [])].map(key));
   const out = [];
   const has = t => out.some(o => key(o) === key(t));
   const per = Math.ceil(want / R.types.length);
-  const add = (t, type, from, relaxed) => { if (out.length < want && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed, why: why(t, R, type, from) }); };
+  const add = (t, type, from, relaxed) => { if (out.length < want && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed, why: why(t, R, type, from), sc: score(t, R, type) + (from === 'lista' ? 1.5 : 0) - (relaxed ? 3 : 0) }); };
 
   for (const type of R.types) {
     const gids = genresOf(R.genres, type);
@@ -173,14 +208,14 @@ export async function buildCandidates(a, want = 8, taste = null) {
     const addT = (t, from, relaxed) => { if (out.length < Math.min(want, limit)) add(t, type, from, relaxed); };
 
     // 1) Da lista: mesmo tipo e mesmo gênero
-    const fromList = strict => state.watch.filter(w => w.media_type === type && okGenre(w))
+    const fromList = strict => list.filter(w => w.media_type === type && okGenre(w))
       .filter(w => !strict || ((!R.max || !w.runtime || type === 'tv' || w.runtime <= R.max) && okYear(w, R) && okOrigin(w, R)))
-      .map(w => ({ w, s: score(w, R, type) + state.members.reduce((x, m) => x + (state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 2), 0) + Math.random() }))
+      .map(w => ({ w, s: score(w, R, type) + (w.level ?? state.members.reduce((x, m) => x + (state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 2), 0)) + Math.random() }))
       .sort((x, y) => y.s - x.s).map(x => x.w);
     if (R.source !== 'novo') fromList(true).slice(0, R.source === 'lista' ? per : Math.ceil(per / 2)).forEach(t => addT(t, 'lista'));
 
     // 2) Parecidos com o que vocês deram nota alta, desde que sejam do gênero escolhido
-    if (R.source !== 'lista') [...R.affinity.values()].filter(x => x.w > 0 && x.t.media_type === type).sort((x, y) => score(y.t, R, type) - score(x.t, R, type))
+    if (R.source !== 'lista' && !R.max) [...R.affinity.values()].filter(x => x.w > 0 && x.t.media_type === type).sort((x, y) => score(y.t, R, type) - score(x.t, R, type))
       .filter(x => !seen.has(key(x.t)) && !inList.has(key(x.t)) && okGenre(x.t) && okYear(x.t, R) && okOrigin(x.t, R) && (x.t.vote || 0) >= (MINV[R.acclaim] || 6.6) - .3)
       .slice(0, Math.ceil(per / 2)).forEach(x => addT(x.t, 'nota'));
 
@@ -193,15 +228,19 @@ export async function buildCandidates(a, want = 8, taste = null) {
     if (R.origin === 'br') base.with_origin_country = 'BR';
     if (yr) { if (yr[0]) base[dk + '.gte'] = yr[0] + '-01-01'; if (yr[1] < 9999) base[dk + '.lte'] = yr[1] + '-12-31'; }
     if (type === 'movie' && R.max) base['with_runtime.lte'] = String(R.max);
+    // Famoso x achado escondido: muda quem aparece de verdade
+    if (R.fame === 'famoso') base['vote_count.gte'] = type === 'movie' ? '4000' : '1200';
+    if (R.fame === 'achado') { base['vote_count.gte'] = type === 'movie' ? '400' : '100'; base['vote_count.lte'] = type === 'movie' ? '3000' : '800'; base['vote_average.gte'] = String(Math.max(+base['vote_average.gte'], 7.2)); }
     const drop = (p, ...ks) => { const c = { ...p }; ks.forEach(k => delete c[k]); return c; };
     const steps = [
       { p: base, strict: true },
       { p: drop(base, dk + '.gte', dk + '.lte') },                                                       // esquece a época
       { p: { ...drop(base, dk + '.gte', dk + '.lte'), 'vote_average.gte': '6', 'vote_count.gte': '60' } }, // menos exigente
-      { p: { ...drop(base, dk + '.gte', dk + '.lte', 'with_runtime.lte'), 'vote_average.gte': '5.8', 'vote_count.gte': '40' } }, // mais longo
-      { p: drop(base, dk + '.gte', dk + '.lte', 'with_runtime.lte', 'vote_average.gte', 'with_origin_country', 'without_genres') }, // só o gênero
+      { p: { ...drop(base, dk + '.gte', dk + '.lte', ...(R.maxHard ? [] : ['with_runtime.lte'])), 'vote_average.gte': '5.8', 'vote_count.gte': '40' } }, // mais longo
+      { p: drop(base, dk + '.gte', dk + '.lte', ...(R.maxHard ? [] : ['with_runtime.lte']), 'vote_average.gte', 'with_origin_country', 'without_genres') }, // só o gênero
     ];
-    const fresh = (t, strict) => !seen.has(key(t)) && !inList.has(key(t)) && !has(t) && okGenre(t) && (!strict || (okYear(t, R) && okOrigin(t, R)));
+    const tooLong = t => R.maxHard && type === 'movie' && t.runtime && t.runtime > R.max;
+    const fresh = (t, strict) => !seen.has(key(t)) && !inList.has(key(t)) && !has(t) && okGenre(t) && !tooLong(t) && (!strict || (okYear(t, R) && okOrigin(t, R)));
     if (R.source !== 'lista' || out.length < limit) {
       for (const [i, st] of steps.entries()) {
         if (out.length >= Math.min(want, limit)) break;
@@ -217,9 +256,10 @@ export async function buildCandidates(a, want = 8, taste = null) {
         }
       }
     }
-    if (out.length < limit) fromList(false).forEach(t => addT(t, 'lista', true));
+    if (out.length < limit) fromList(false).filter(t => !tooLong(t)).forEach(t => addT(t, 'lista', true));
   }
-  return out.slice(0, want);
+  // As melhores primeiro: as 3 do topo viram "as apostas"
+  return out.slice(0, want).sort((x, y) => y.sc - x.sc);
 }
 
 // Usa as notas de quem está decidindo: títulos parecidos com o que levou nota ≥ 8 ganham pontos,

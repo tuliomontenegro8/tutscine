@@ -674,3 +674,11 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .ttt span:nth-child(3) { animation-delay: .24s; }
 .ttt.out { opacity: 0; }
 @keyframes ttt-in { from { opacity: 0; transform: translateY(30px) rotate(-12deg) scale(.6); } }
+.days-juntos { margin: 10px 0 0; font-weight: 700; opacity: .92; }
+.match-box { padding: 12px 14px; border-radius: var(--radius); background: var(--tiffany-soft); margin: 6px 0 12px; }
+.match-box p { margin: 0 0 8px; }
+.match-list { display: grid; gap: 8px; }
+.match-list > div { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; }
+.match-list .poster { width: 40px; }
+.pick-sep { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: 17px; }
+.who-decide { display: grid; grid-template-columns: 1fr 1fr; max-width: 340px; margin: 8px 0 10px; }

@@ -36,6 +36,7 @@ export const state = {
   friends: [],         // amigos de fora do casal [{ id, display_name, color, status, incoming }]
   activity: [],        // avisos do casal (sininho)
   indications: [], duels: [], reactions: [], social: false,
+  myList: [], personalOK: false, listMatches: [], // lista pessoal e o que o par também quer
   entries: [],
   shared: [],
   watch: [],
@@ -98,6 +99,9 @@ export async function refresh() {
   Object.assign(state, { entries, shared, watch, interest });
   // Avisos de streaming: se o banco ainda não tem a tabela, segue sem
   { const r = await sb.from('stream_alerts').select('*').eq('user_id', state.user.id); state.alerts = r.error ? [] : r.data; }
+  // Lista pessoal (aba Lista). Se o banco ainda não tem a tabela, a aba usa a lista antiga
+  { const r = await sb.from('personal_list').select('*').eq('user_id', state.user.id).order('created_at', { ascending: false }); state.personalOK = !r.error; state.myList = r.error ? [] : r.data; }
+  { const r = state.personalOK && state.members.length > 1 ? await sb.rpc('list_matches') : { data: [] }; state.listMatches = r.error ? [] : (r.data || []); }
   // Brincadeiras entre amigos (se o banco ainda não tem as tabelas, segue sem)
   await loadSocial();
   state.session = sessions[0] || null;
@@ -197,6 +201,13 @@ export const social = {
     : sb.from('reactions').delete().eq('entry_id', entry_id).eq('user_id', state.user.id)).then(must).then(refresh),
   duel: (b, items) => sb.from('duels').insert({ b, items: items.map(slim) }).then(must).then(refresh),
   duelRate: (id, ratings) => sb.rpc('duel_rate', { p_id: id, p_ratings: ratings }).then(must).then(refresh),
+};
+
+// Minha lista (pessoal, só eu vejo)
+export const myList = {
+  add: (t, level = 2, note) => sb.from('personal_list').upsert({ user_id: state.user.id, ...pick(t), runtime: t.runtime || null, genre_ids: t.genre_ids || [], level, ...(note ? { note } : {}) }, { onConflict: 'user_id,media_type,tmdb_id' }).then(must).then(refresh),
+  level: (id, level) => sb.from('personal_list').update({ level }).eq('id', id).then(must).then(refresh),
+  remove: id => sb.from('personal_list').delete().eq('id', id).then(must).then(refresh),
 };
 
 export const friends = {

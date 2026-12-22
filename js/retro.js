@@ -1,7 +1,7 @@
 // Retrospectiva do Tutscine: telas no estilo "stories" com os números do ano.
 // Funciona a dois (casal) e sozinho. Só usa o que a pessoa pode ver (respeita nota às cegas e "só pra mim").
 import { state } from './api.js';
-import { diasNaoSaoHoras } from './voice.js';
+import { diasNaoSaoHoras, diasJuntos } from './voice.js';
 const daysSince = iso => iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : null;
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -58,7 +58,7 @@ export function computeRetro({ year, couple, blind }) {
     const cry = ent.filter(e => e.tags.includes('chorei'));
     const cryT = [...new Set(cry.map(e => e.title))];
     if (cry.length) S.push({ kind: 'big', big: '🥲 ' + cry.length, title: cry.length === 1 ? 'vez que alguém chorou' : 'vezes que alguém chorou', sub: cryT.slice(0, 3).map(esc).join(', ') });
-    const dj = state.couple?.since ? Math.floor((Date.now() - new Date(state.couple.since + 'T12:00')) / 864e5) : null, djl = diasNaoSaoHoras(dj);
+    const dj = state.couple?.since ? Math.floor((Date.now() - new Date(state.couple.since + 'T12:00')) / 864e5) : null, djl = diasJuntos(dj);
     if (djl) S.push({ kind: 'big', big: dj.toLocaleString('pt-BR'), title: 'dias juntos', sub: `E ${esc(djl)}` });
     S.push({ kind: 'outro', title: 'Que venham mais sessões', sub: `${esc(firstName(me))} + ${esc(firstName(pa))}. Pipoca no colo, celular de lado.` });
   } else {

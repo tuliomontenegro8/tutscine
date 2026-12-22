@@ -18,6 +18,13 @@ export function diasNaoSaoHoras(days) {
   return `${n} dias não são ${n} horas.`;
 }
 
+// No "juntos desde" vale sempre, com qualquer tempo de namoro
+export function diasJuntos(days) {
+  if (days == null || days < 0) return null;
+  const n = days.toLocaleString('pt-BR');
+  return days === 1 ? '1 dia não é 1 hora.' : `${n} dias não são ${n} horas.`;
+}
+
 // "Estratégia, do grego estrategi": enquanto o O que ver? monta as opções
 export const loadingLine = () => pick([
   'Estratégia… do grego <i>estrategi</i>.',
