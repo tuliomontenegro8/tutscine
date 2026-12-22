@@ -226,6 +226,12 @@ input:disabled { opacity: .45; }
 .rec-card { display: grid; gap: 6px; border: 0; background: none; padding: 0; text-align: left; color: var(--ink); animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 40ms); }
 .rec-card b { font-size: 15px; line-height: 1.2; }
 .rec-card small { color: var(--tiffany-ink); font-weight: 700; font-size: 12.5px; }
+.svc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.svc button { border: 2px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 8px 14px; font-weight: 600; font-size: 14.5px; }
+.svc button[aria-pressed="true"] { border-color: var(--tiffany); background: var(--tiffany-soft); color: var(--tiffany-ink); }
+.svc button[aria-pressed="true"]::before { content: '✓ '; }
+.on-mine { display: inline-block; justify-self: start; padding: 2px 9px; border-radius: 8px; background: var(--tiffany); color: var(--espresso); font-size: 12px; font-weight: 800; }
+.providers span.mine { background: var(--tiffany); color: var(--espresso); }
 .perks { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .perk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
   animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }

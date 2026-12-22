@@ -239,6 +239,7 @@ const norm = (x, type = x.media_type) => ({
   origin_country: x.origin_country || (x.production_countries || []).map(c => c.iso_3166_1),
 });
 
+const provCache = new Map();
 export const movies = {
   search: async q => (await tmdb('/search/multi', { query: q, include_adult: 'false', region: TMDB_REGION }))
     .results.filter(x => x.media_type === 'movie' || x.media_type === 'tv').map(x => norm(x)),
@@ -255,6 +256,12 @@ export const movies = {
   discover: async (type, params) => (await tmdb(`/discover/${type}`, { region: TMDB_REGION, include_adult: 'false', ...params }))
     .results.map(x => norm(x, type)),
   trending: async () => (await tmdb('/trending/all/week')).results.filter(x => x.media_type !== 'person').map(x => norm(x)),
+  // Só "onde assistir" (mais leve que os detalhes). Guarda em memória para não repetir.
+  providers: async (type, id) => {
+    const k = type + ':' + id;
+    if (!provCache.has(k)) provCache.set(k, tmdb(`/${type}/${id}/watch/providers`, {}).then(r => (r.results?.[TMDB_REGION]?.flatrate || []).map(p => p.provider_name)).catch(() => []));
+    return provCache.get(k);
+  },
   recommend: async (type, id) => (await tmdb(`/${type}/${id}/recommendations`, {})).results.map(x => norm(x, type)),
 };
 

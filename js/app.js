@@ -103,6 +103,22 @@ function nudgeBox() {
   return `<section class="nudges"><p class="carinho">${esc(CARINHO[day % CARINHO.length])}</p>
     ${items.map(n => `<div class="nudge"><span>${esc(n.t)}</span>${n.a}</div>`).join('')}</section>`;
 }
+// Meus streamings (opcional): quem não marcar nada continua vendo tudo igual
+const SERVICES = [
+  ['netflix', 'Netflix', /netflix/i], ['prime', 'Prime Video', /amazon prime|prime video/i], ['disney', 'Disney+', /disney/i],
+  ['max', 'Max', /^max\b|hbo/i], ['globoplay', 'Globoplay', /globoplay/i], ['apple', 'Apple TV+', /apple tv/i],
+  ['paramount', 'Paramount+', /paramount/i], ['crunchyroll', 'Crunchyroll', /crunchyroll/i], ['mubi', 'MUBI', /mubi/i],
+  ['telecine', 'Telecine', /telecine/i], ['claro', 'Claro TV+', /claro/i], ['pluto', 'Pluto TV (grátis)', /pluto/i],
+];
+const myServices = () => myTaste?.services || [];
+const ownedIn = provs => (provs || []).filter(p => SERVICES.some(([id, , re]) => myServices().includes(id) && re.test(p)));
+async function withProviders(list) {
+  if (!myServices().length) return list;
+  const out = await Promise.all(list.map(async x => ({ ...x, prov: x.prov || await movies.providers(x.media_type, x.tmdb_id).catch(() => []) })));
+  // Prioriza o que está nos meus streamings, sem esconder o resto (ordem estável)
+  return out.map((x, i) => ({ x, i, m: ownedIn(x.prov).length ? 0 : 1 })).sort((a, b) => a.m - b.m || a.i - b.i).map(o => o.x);
+}
+const onMine = x => { const o = ownedIn(x.prov); return o.length ? `<span class="on-mine">▶ ${esc(o[0])}</span>` : ''; };
 const pub = v => `<b class="pub-n">★ ${(Math.round(v * 10) / 10).toFixed(1).replace('.', ',')}</b>`;
 const fmt = r => r == null ? '–' : (Math.round(r * 10) / 10).toString().replace('.', ',');
 const avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
@@ -198,7 +214,7 @@ async function titleSheet(t) {
       </div>
       ${d.media_type === 'tv' ? `<div class="overview">${evolution(d, d.season_list)}</div>` : ''}
       ${d.overview ? `<p class="overview">${esc(d.overview)}</p>` : ''}
-      ${d.providers?.length ? `<div class="overview"><p class="small muted" style="margin-bottom:6px">Onde ver no Brasil</p><div class="providers">${d.providers.map(p => `<span>${esc(p)}</span>`).join('')}</div></div>`
+      ${d.providers?.length ? `<div class="overview"><p class="small muted" style="margin-bottom:6px">Onde ver no Brasil</p><div class="providers">${d.providers.map(p => `<span class="${ownedIn([p]).length ? 'mine' : ''}">${ownedIn([p]).length ? '✓ ' : ''}${esc(p)}</span>`).join('')}</div>${ownedIn(d.providers).length ? '<p class="small ok" style="margin-top:6px">Está num streaming que você tem!</p>' : ''}</div>`
         : Array.isArray(d.providers) ? (() => { const al = myAlert(d); return `<div class="overview stream-box"><p class="small muted">Ainda não está em nenhum streaming no Brasil${d.year && d.year >= new Date().getFullYear() - 1 ? ' (talvez ainda esteja no cinema)' : ''}.</p>
           <button class="btn ${al ? 'ghost' : 'dark'} block" id="b-alert">${al ? '🔔 Aviso ligado · toque para desligar' : '🔔 Me avise quando chegar no streaming'}</button></div>`; })() : ''}
     </div>
@@ -425,7 +441,7 @@ function meSheet() {
   openSheet(`${head('Você')}
     ${festaHoje() ? `<label class="switch-row" style="margin:0 0 12px"><span><b>Enfeites de ${esc(FESTAS[festaHoje()]?.nome || 'datas')}</b><small class="muted">Decoração leve nas datas comemorativas.</small></span><input type="checkbox" id="festa-on" ${prefs.festaOff ? '' : 'checked'}></label>` : ''}
     <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver? Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
-    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button></div>
+    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button><button class="btn ghost" id="me-svc">📺 Meus streamings</button></div>
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
@@ -447,6 +463,7 @@ function meSheet() {
     ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
     $('#festa-on', s)?.addEventListener('change', e => { setPref('festaOff', !e.target.checked); applyFesta(); });
     $('#me-push', s).onclick = () => { closeSheet(); setTimeout(activitySheet, 250); };
+    $('#me-svc', s).onclick = () => { closeSheet(); setTimeout(servicesSheet, 250); };
     $('#me-pw', s).onclick = () => { closeSheet(); setTimeout(passwordSheet, 250); };
     $('#me-code', s).onclick = async () => {
       const b = $('#me-code', s);
@@ -500,11 +517,11 @@ async function fillRecs(fresh = false) {
   if (fresh) box.innerHTML = '<p class="muted small">Buscando outras…</p>';
   try {
     const tk = recKind === 'tudo' ? myTaste : { ...(myTaste || {}), kind: recKind };
-    let list = await recommendations(tk, { fresh, limit: 18 });
+    let list = await withProviders(await recommendations(tk, { fresh, limit: 18 }));
     if (fresh && recList.length) { const old = new Set(recList.map(key)); const novos = list.filter(x => !old.has(key(x))); if (novos.length >= 4) list = novos; }
     recList = list;
     const b = $('#recs'); if (!b) return;
-    b.innerHTML = list.length ? list.map((x, i) => `<div class="rec" style="--i:${i}"><button class="rec-open" data-rec="${i}">${poster(x, 'w342')}<b>${esc(x.title)}</b><small>${x.vote ? pub(x.vote) + ' · ' : ''}${esc(x.why)}</small></button><button class="rec-x" data-act="rec-hide" data-k="${esc(key(x))}" aria-label="Não me interessa">×</button></div>`).join('')
+    b.innerHTML = list.length ? list.map((x, i) => `<div class="rec" style="--i:${i}"><button class="rec-open" data-rec="${i}">${poster(x, 'w342')}${onMine(x)}<b>${esc(x.title)}</b><small>${x.vote ? pub(x.vote) + ' · ' : ''}${esc(x.why)}</small></button><button class="rec-x" data-act="rec-hide" data-k="${esc(key(x))}" aria-label="Não me interessa">×</button></div>`).join('')
       : '<p class="muted small">Dê nota para alguns filmes ou conte seu gosto que eu começo a sugerir.</p>';
   } catch (e) { console.warn(e); const b2 = $('#recs'); if (b2) b2.innerHTML = '<p class="muted small">Não consegui buscar sugestões agora.</p>'; }
 }
@@ -521,6 +538,7 @@ function tasteSheet() {
     () => `<p class="eyebrow">2 de 4</p><h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
     () => `<p class="eyebrow">3 de 4</p><h2>Seu jeito de assistir</h2><p class="lbl">Filmes ou séries?</p>${seg('kind', t.kind, [['movie', 'Filmes'], ['tv', 'Séries'], ['both', 'Os dois']])}
       <p class="lbl">Nacional ou gringo?</p>${seg('origin', t.origin, [['br', 'Nacional'], ['gringo', 'Gringo'], ['tanto', 'Tanto faz']])}
+      <p class="lbl">Quais streamings você tem? <span class="muted small">(opcional)</span></p>${svcChips(t.services || [])}
       <label class="switch-row foco-row"><span><b>Ligar o Modo foco?</b><small class="muted">Pra quem se distrai fácil ou tem TDAH: lembretes gentis, recadinhos carinhosos, menos animação, letra maior e menos opções por vez. Dá pra mudar quando quiser.</small></span><input type="checkbox" id="t-foco" ${prefs.foco ? 'checked' : ''}></label>`,
     () => `<p class="eyebrow">4 de 4</p><h2>Já viu e amou algum destes?</h2><p class="muted">Toque nos que você ama. Eles viram ponto de partida das suas recomendações.</p>
       <div class="loved" id="loved">${picks ? picks.map((x, i) => `<button type="button" data-i="${i}" aria-pressed="${t.loved.some(l => key(l) === key(x))}">${poster(x, 'w185')}<span>${esc(x.title)}</span></button>`).join('') : '<p class="muted small">Carregando…</p>'}</div>`,
@@ -556,6 +574,7 @@ function tasteSheet() {
       const sb = e.target.closest('[data-seg] button');
       if (sb) { t[sb.parentElement.dataset.seg] = sb.dataset.v; $$('button', sb.parentElement).forEach(x => x.setAttribute('aria-pressed', x === sb)); picks = null; return; }
       if (e.target.id === 't-foco') { setPref('foco', e.target.checked); return; }
+      const sv = e.target.closest('[data-svc]'); if (sv) { t.services = t.services || []; const k = t.services.indexOf(sv.dataset.svc); k < 0 ? t.services.push(sv.dataset.svc) : t.services.splice(k, 1); sv.setAttribute('aria-pressed', k < 0); return; }
       const lv = e.target.closest('#loved [data-i]');
       if (lv) { const x = picks[+lv.dataset.i]; const k = t.loved.findIndex(l => key(l) === key(x)); k < 0 ? t.loved.push({ tmdb_id: x.tmdb_id, media_type: x.media_type, title: x.title }) : t.loved.splice(k, 1); lv.setAttribute('aria-pressed', k < 0); }
     };
@@ -587,6 +606,22 @@ function eyeify() {
   });
 }
 new MutationObserver(eyeify).observe(document.body, { childList: true, subtree: true });
+
+/* ---------------- Meus streamings ---------------- */
+const svcChips = sel => `<div class="svc">${SERVICES.map(([id, nome]) => `<button type="button" data-svc="${id}" aria-pressed="${sel.includes(id)}">${esc(nome)}</button>`).join('')}</div>`;
+function servicesSheet() {
+  const sel = [...myServices()];
+  openSheet(`${head('Meus streamings')}
+    <p class="muted">Opcional. Marque o que você assina e o Tutscine mostra primeiro o que dá pra ver neles. Nada some: o resto continua aparecendo.</p>
+    ${svcChips(sel)}
+    <button class="btn block" id="svc-save" style="margin-top:16px">Salvar</button>
+    <button class="link" id="svc-none" style="justify-self:center">Não quero usar isso</button>`, s => {
+    $('.svc', s).onclick = e => { const b = e.target.closest('[data-svc]'); if (!b) return; const k = sel.indexOf(b.dataset.svc); k < 0 ? sel.push(b.dataset.svc) : sel.splice(k, 1); b.setAttribute('aria-pressed', k < 0); };
+    const save = async list => { myTaste = { ...(myTaste || {}), services: list }; await taste.save(myTaste); closeSheet(); lastRoute = ''; render(); toast(list.length ? 'Pronto! Vou priorizar o que está nos seus streamings.' : 'Tudo bem, sigo mostrando tudo igual.'); };
+    $('#svc-save', s).onclick = () => save(sel);
+    $('#svc-none', s).onclick = () => save([]);
+  });
+}
 
 /* ---------------- Mudar senha ---------------- */
 function passwordSheet() {
@@ -971,7 +1006,7 @@ function decideView() {
       return `<article class="pick ${v === true ? 'liked' : v === false ? 'nope' : ''} ${mt && !alone ? 'is-match' : ''}" style="--i:${i}">
         <button class="pick-poster" data-pick-info="${esc(k)}" aria-label="Detalhes de ${esc(c.title)}">${poster(c, 'w342')}${mt && !alone ? '<span class="match-badge">Match!</span>' : ''}</button>
         <div class="pick-body"><h3>${esc(c.title)}</h3>
-          <p class="small muted">${c.vote ? pub(c.vote) + ' · ' : ''}${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>
+          ${onMine(c)}<p class="small muted">${c.vote ? pub(c.vote) + ' · ' : ''}${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>
           ${c.overview ? `<p class="pick-ov">${esc(c.overview)}</p>` : ''}
           <div class="pick-btns"><button class="round sm" data-pv="0" data-k="${esc(k)}" aria-pressed="${v === false}" aria-label="Não"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
             <button class="round sm yes" data-pv="1" data-k="${esc(k)}" aria-pressed="${v === true}" aria-label="Curti"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg></button>
@@ -1067,7 +1102,9 @@ view.addEventListener('click', async e => {
     if (quiz.step < quiz.qs.length - 1) { quiz.step++; lastRoute = ''; return render(); }
     quiz.step = 'loading'; render();
     try {
-      const cands = await buildCandidates(quiz.answers, prefs.foco ? 5 : 8);
+      const want = prefs.foco ? 5 : 8;
+      let cands = await buildCandidates(quiz.answers, myServices().length ? want + 4 : want);
+      cands = (await withProviders(cands)).slice(0, want);
       if (!cands.length) { quiz = null; toast('Não achei opções. Tenta outras respostas?'); return render(); }
       await decide.start(quiz.answers, cands);
     } catch (err) { fail(err); }

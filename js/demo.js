@@ -230,6 +230,7 @@ export function installDemo() {
       && (!p['with_runtime.lte'] || !g.length || c.runtime <= +p['with_runtime.lte']));
   };
   movies.trending = async () => C.slice(0, 12);
+  movies.providers = async (type, id) => (await movies.details(type, id)).providers;
   movies.recommend = async (type, id) => { await wait(150); const it = byId(type, id); const g = it?.genre_ids || []; return C.filter(c => c.tmdb_id !== id && c.genre_ids.some(x => g.includes(x))); };
   taste.get = async () => taste.local();
   taste.save = async t => { try { localStorage.setItem('tutscine-taste-' + db.me, JSON.stringify(t)); } catch {} };
