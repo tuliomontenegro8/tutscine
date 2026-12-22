@@ -599,3 +599,13 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .step .btn[disabled] { opacity: .5; }
 .vibe .ge { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--tiffany-soft); display: grid; place-items: center; font-size: 21px; }
 .why { margin: 4px 0 0; color: var(--caramel-ink); font-weight: 600; }
+
+/* Voz do Tutscine: "Você me ama?", "Vou ali resolver um problema" */
+.love-box { display: grid; gap: 6px; justify-items: start; margin-top: 10px; }
+.love-box.ask { background: rgba(255,255,255,.16); border-radius: var(--radius-s); padding: 12px; justify-items: stretch; }
+.love-box.ask p { margin: 0; }
+.love-ans { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-love { padding: 8px 12px; border-radius: 999px; border: 0; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 14px; }
+.love-box small { opacity: .9; }
+.link.brb { display: block; margin: 14px auto 0; }
+.days-line { margin: -6px 0 12px; }

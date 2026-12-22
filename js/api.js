@@ -62,7 +62,7 @@ export async function loadCouple() {
 // Lê perfis; se o banco ainda não tem as colunas novas (figurinha, nome do cantinho), segue sem elas
 let richProfiles = true;
 async function profilesOf(ids, extra = '') {
-  const base = 'id, display_name, color' + (extra ? ', ' + extra : '');
+  const base = 'id, display_name, color, created_at' + (extra ? ', ' + extra : '');
   if (richProfiles) {
     const r = await sb.from('profiles').select(base + ', avatar, space_name').in('id', ids);
     if (!r.error) return r.data;
@@ -133,6 +133,7 @@ export const couples = {
   leave: () => sb.rpc('leave_couple').then(must),
   create: name => sb.rpc('create_couple', { couple_name: name }).then(must),
   join: code => sb.rpc('join_couple', { code }).then(must),
+  love: p => sb.rpc('send_love', { p }).then(must), // "Você me ama?"
   rename: name => sb.from('couples').update({ name }).eq('id', state.couple.id).then(must),
   update: patch => sb.from('couples').update(patch).eq('id', state.couple.id).then(must).then(() => loadCouple()),
 };

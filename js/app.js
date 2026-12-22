@@ -10,6 +10,7 @@ import { recommendations, hideRec } from './recs.js';
 import { GENRES, genresOf, migrateTaste } from './genres.js';
 import { computeRetro, shareText } from './retro.js';
 import { festaHoje, FESTAS, startFesta, stopFesta } from './festa.js';
+import { eiJogador, loadingLine, afterRating, revealVerdict, diasNaoSaoHoras, LOVE_ASK, LOVE_ANSWERS, pauseLine, backLine } from './voice.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -327,7 +328,9 @@ function logSheet(t, entry, after) {
         await entries.save(t, f);
         if (w && together && (!tv || status === 'done')) await watch.remove(w.id);
         if (wasBlind) return revealSheet(t);
-        toast(f.private ? 'Salvo só pra você.' : together ? 'Salvo. Já aparece na aba de vocês.' : 'Salvo no seu diário.');
+        const fun = !entry && afterRating(f.rating, first(me()), state.entries.filter(x => x.user_id === state.user.id).length);
+        toast(fun || (f.private ? 'Salvo só pra você.' : together ? 'Salvo. Já aparece na aba de vocês.' : 'Salvo no seu diário.'));
+        if (fun && f.rating === 10) confetti();
         closeSheet();
       } catch (err) { fail(err); b.disabled = false; }
     };
@@ -340,7 +343,7 @@ function revealSheet(t) {
   const a = myEntry(t), p = partner(), b = state.entries.find(e => e.user_id === p?.id && key(e) === key(t));
   if (!a || !b) return closeSheet();
   const d = Math.abs((a.rating ?? 0) - (b.rating ?? 0));
-  const verdict = d <= 1 ? 'Neurônios compartidos!' : d <= 2.5 ? 'Quase na mesma página.' : 'Eita, vocês discordaram.';
+  const verdict = revealVerdict(a.rating, b.rating, [first(me()), first(p)]);
   openSheet(`${head('Revelado!')}
     <div class="reveal">${[[me(), a], [p, b]].map(([m, e], i) => `<div class="rcard" style="--i:${i};--c:${esc(m.color)}"><small>${esc(first(m))}</small><b>${fmt(e.rating)}</b><p>${esc(e.comment || 'sem comentário')}</p></div>`).join('')}</div>
     <h2 style="text-align:center;margin:18px 0 6px">${verdict}</h2>
@@ -439,7 +442,9 @@ function customSheet() {
 function meSheet() {
   const m = me();
   const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
+  const dIn = m.created_at ? Math.floor((Date.now() - new Date(m.created_at)) / 864e5) : null;
   openSheet(`${head('Você')}
+    ${diasNaoSaoHoras(dIn) ? `<p class="muted small days-line">No Tutscine há ${dIn.toLocaleString('pt-BR')} dias. E ${esc(diasNaoSaoHoras(dIn))}</p>` : ''}
     ${festaHoje() ? `<label class="switch-row" style="margin:0 0 12px"><span><b>Enfeites de ${esc(FESTAS[festaHoje()]?.nome || 'datas')}</b><small class="muted">Decoração leve nas datas comemorativas.</small></span><input type="checkbox" id="festa-on" ${prefs.festaOff ? '' : 'checked'}></label>` : ''}
     <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver? Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
     <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button><button class="btn ghost" id="me-svc">📺 Meus streamings</button></div>
@@ -754,6 +759,7 @@ function activityText(a) {
     case 'match': return `Deu match: ${t}`;
     case 'shared': return `${who} deu a nota do casal para ${t}`;
     case 'voted': return `${who} terminou de votar na rodada`;
+    case 'love': return a.payload?.q === 'ask' ? `${who} quer saber: ${LOVE_ASK} 💘` : `${who} respondeu: “${a.payload?.text || ''}”`;
     default: return `${who} mexeu no Tutscine`;
   }
 }
@@ -773,11 +779,11 @@ function activitySheet() {
     : '<p class="muted">Nada novo por aqui. Quando a outra pessoa registrar um filme, mexer na lista ou começar uma rodada, aparece aqui.</p>'}
     <div class="push-box">${canPush ? '<button class="btn dark block" id="push-on">Receber avisos no celular</button><p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'
       : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : !VAPID_PUBLIC_KEY ? 'Notificações no celular ainda não configuradas.' : 'Para receber avisos no celular: no iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o Tutscine por lá. No Android, use o Chrome.'}</p>`}</div>`, s => {
-    $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', entry: '#/amigos' }[b.dataset.kind] || '#/'); });
+    $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', love: '#/juntos', entry: '#/amigos' }[b.dataset.kind] || '#/'); });
     const pb = $('#push-on', s); if (pb) pb.onclick = async () => { try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste celular.'); pb.remove(); } catch (e) { toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); } };
   });
 }
-activityHooks.add(a => { if (a.kind === 'stream') return; toast(activityText(a)); renderBell(); });
+activityHooks.add(a => { if (a.kind === 'stream') return; toast(activityText(a)); renderBell(); if (a.kind === 'love') { lastRoute = ''; render(); } });
 
 /* ---------------- Sair do casal ---------------- */
 function leaveSheet() {
@@ -895,6 +901,16 @@ function togetherItems() {
   state.shared.forEach(s => map.set(key(s), { ...(map.get(key(s)) || s), ...s, date: s.watched_on }));
   return [...map.values()].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
+// "Você me ama?": um toque manda a pergunta pro par, que responde com opções engraçadas
+function loveBox() {
+  const p = partner(); if (!p) return '';
+  const loves = state.activity.filter(a => a.kind === 'love');
+  const ask = loves.find(a => a.payload?.q === 'ask');
+  const pending = ask && ask.actor !== state.user.id && !loves.some(a => a.payload?.q === 'answer' && a.actor === state.user.id && new Date(a.created_at) > new Date(ask.created_at));
+  const ans = loves.find(a => a.payload?.q === 'answer' && a.actor !== state.user.id);
+  if (pending) return `<div class="love-box ask"><p><b>${esc(first(p))} quer saber: ${LOVE_ASK}</b></p><div class="love-ans">${LOVE_ANSWERS.map((t, i) => `<button class="chip-love" data-love="${i}">${esc(t)}</button>`).join('')}</div></div>`;
+  return `<div class="love-box"><button class="btn ghost love-btn" data-act="love-ask">💘 ${LOVE_ASK}</button>${ans && Date.now() - new Date(ans.created_at) < 3 * 864e5 ? `<small class="muted">Última resposta de ${esc(first(p))}: “${esc(ans.payload?.text || '')}”</small>` : ''}</div>`;
+}
 function togetherView() {
   const items = togetherItems();
   const ms = state.members;
@@ -909,6 +925,7 @@ function togetherView() {
       <h1>${esc(c.name)}</h1>
       <p>${esc(c.tagline || 'O que vocês viram juntos: a nota de cada um lado a lado e a opinião do casal.')}</p>
       <button class="btn retro-btn" data-act="retro-couple">✨ Retrospectiva de vocês</button>
+      ${loveBox()}
       <div class="stats"><div><b>${items.length}</b><small>vistos juntos</small></div><div><b>${fmt(avg(sr))}</b><small>nota do casal</small></div><div><b>${sync == null ? '–' : sync + '%'}</b><small>sintonia</small></div>${days != null && days >= 0 ? `<div><b>${days.toLocaleString('pt-BR')}</b><small>dias juntos</small></div>` : ''}</div>
       <button class="btn ghost edit" data-act="custom">Personalizar</button>
     </section>
@@ -963,7 +980,7 @@ function decideView() {
   const s = state.session;
   const ms = state.members;
   if (quiz) {
-    if (quiz.step === 'loading') return `<div class="empty-state">${emptyArt()}<h2>Separando ${prefs.foco ? 5 : 8} opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
+    if (quiz.step === 'loading') return `<div class="empty-state">${emptyArt()}<h2>Separando ${prefs.foco ? 5 : 8} opções…</h2><p>${quiz.line || (quiz.line = loadingLine())}</p></div>`;
     const qs = quizQs(), q = qs[quiz.step];
     const md = MODES.find(m => m.id === quiz.mode);
     const sel = Array.isArray(quiz.answers[q.id]) ? quiz.answers[q.id] : [];
@@ -976,7 +993,7 @@ function decideView() {
       : `<div class="options">${opts.map((o, i) => `<button class="option" style="--i:${i}" data-ans="${o.v}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div>`}
       <button class="btn ghost" data-act="quit">Cancelar</button></div>`;
   }
-  if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<p class="eyebrow">Eiii, jogador!</p><h1>Vamos assistir o quê?</h1>
+  if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<p class="eyebrow">${eiJogador()}</p><h1>Vamos assistir o quê?</h1>
       <p>${solo() ? `Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.` : `Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.`}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
       ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}
@@ -986,7 +1003,7 @@ function decideView() {
   const chosen = s.status === 'matched' ? s.chosen : null;
   if (chosen) {
     const c = chosen;
-    return `<div class="match">${poster(c, 'w500')}<h1>${ms.length < 2 ? 'Escolhido!' : 'Deu match!'}</h1>
+    return `<div class="match">${poster(c, 'w500')}<h1>${ms.length < 2 ? 'Escolhido!' : 'Deu match!'}</h1>${ms.length < 2 ? '' : '<p class="eyebrow">Love é tudo 💘</p>'}
       <h2>${esc(c.title)}</h2><p class="muted">${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}</p>
       <div class="btns" style="width:100%;max-width:420px"><button class="btn ghost" data-act="details">Detalhes</button><button class="btn ghost" data-act="reopen">Voltar às opções</button></div>
       <button class="btn dark block" data-act="again" style="max-width:420px">Nova rodada</button></div>`;
@@ -1019,7 +1036,8 @@ function decideView() {
             ${can ? `<button class="btn sm" data-choose="${esc(k)}">Bora esse!</button>` : ''}</div>
         </div></article>`;
     }).join('')}</div>
-    <button class="btn dark block" data-act="again" style="margin-top:18px">Nova rodada</button>`;
+    <button class="btn dark block" data-act="again" style="margin-top:18px">Nova rodada</button>
+    <button class="link brb" data-act="brb">🏃 Vou ali resolver um problema</button>`;
 }
 
 let lastMatches = 0;
@@ -1027,6 +1045,17 @@ async function setVote(k, yes) {
   const cur = state.votes.find(v => v.user_id === state.user.id && v.item_key === k)?.vote;
   try { if (cur === yes) await decide.unvote(k); else await decide.vote(k, yes); } catch (e) { fail(e); }
 }
+function loveFail(err) {
+  console.warn(err);
+  toast(/send_love|function|schema cache/i.test(err?.message || '') ? 'Falta um passo rápido no Supabase pra isso funcionar (update-voz.sql).' : 'Não consegui enviar agora.');
+}
+// "Vou ali resolver um problema": quando a pessoa volta, "Better call <nome>"
+function welcomeBack() {
+  const t = prefs.brb; if (!t || Date.now() - t < 20e3) return;
+  setPref('brb', 0);
+  if (state.session?.status === 'open') setTimeout(() => toast(backLine(first(me()))), 600);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.couple) welcomeBack(); });
 async function choose(c) {
   await decide.finish('matched', c).catch(fail);
   confetti(); toast('Pipoca na mão!');
@@ -1040,7 +1069,7 @@ view.addEventListener('click', e => {
 subscribe(() => {
   const s = state.session; if (!s || s.status !== 'open' || state.members.length < 2) { lastMatches = 0; return; }
   const n = matches(s, state.votes, state.members).length;
-  if (n > lastMatches && location.hash.startsWith('#/decidir')) { confetti(); toast(n === 1 ? 'Deu match!' : `Mais um match! Agora são ${n}.`); }
+  if (n > lastMatches && location.hash.startsWith('#/decidir')) { confetti(); toast(n === 1 ? 'Deu match! Love é tudo 💘' : `Mais um match! Agora são ${n}. Love é tudo.`); }
   lastMatches = n;
 });
 function confetti() {
@@ -1109,6 +1138,8 @@ view.addEventListener('click', async e => {
     arr = arr.includes(v) ? arr.filter(x => x !== v) : v === 'tanto' ? ['tanto'] : [...arr.filter(x => x !== 'tanto'), v];
     quiz.answers[q.id] = arr; const y = scrollY; render(); scrollTo(0, y); return;
   }
+  const lv = t.closest('[data-love]');
+  if (lv) { try { await couples.love({ q: 'answer', text: LOVE_ANSWERS[+lv.dataset.love] }); toast('Resposta enviada 💘'); confetti(); } catch (err) { loveFail(err); } lastRoute = ''; return render(); }
   const ans = t.closest('[data-ans]');
   if ((ans || t.closest('[data-act="multi-ok"]')) && quiz) {
     if (ans) quiz.answers[quizQs()[quiz.step].id] = ans.dataset.ans;
@@ -1139,6 +1170,8 @@ view.addEventListener('click', async e => {
   if (act === 'again') { if (state.session) await decide.finish('closed', state.session.chosen).catch(fail); quiz = null; lastRoute = ''; return render(); }
   if (act === 'custom') return customSheet();
   if (act === 'quit') { quiz = null; return render(); }
+  if (act === 'love-ask') { try { await couples.love({ q: 'ask' }); toast(`Pergunta enviada pra ${first(partner())} 💘`); } catch (err) { loveFail(err); } return; }
+  if (act === 'brb') { setPref('brb', Date.now()); return toast(pauseLine()); }
   if (act === 'lucky') { const s = state.session; const pool = state.members.length < 2 ? s.candidates.filter(c => state.votes.some(v => v.user_id === state.user.id && v.item_key === key(c) && v.vote)) : matches(s, state.votes, state.members); if (pool.length) return choose(pool[Math.floor(Math.random() * pool.length)]); }
   if (act === 'reopen') { await decide.finish('open', null).catch(fail); return; }
   if (act === 'details') return titleSheet(state.session.chosen);
@@ -1253,8 +1286,9 @@ async function enter() {
   render();
   checkAlerts();
   applyFesta(true);
+  welcomeBack();
   const has = await auth.hasRecovery().catch(() => true); // se o banco ainda não tem a função, segue sem
-  if (!has) { try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
+  if (!has) { $('#splash').classList.add('out'); try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
   if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 400); }
 }
 let unsub;

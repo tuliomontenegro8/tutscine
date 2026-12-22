@@ -1,6 +1,8 @@
 // Retrospectiva do Tutscine: telas no estilo "stories" com os números do ano.
 // Funciona a dois (casal) e sozinho. Só usa o que a pessoa pode ver (respeita nota às cegas e "só pra mim").
 import { state } from './api.js';
+import { diasNaoSaoHoras } from './voice.js';
+const daysSince = iso => iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : null;
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const key = t => `${t.media_type}:${t.tmdb_id}`;
@@ -56,12 +58,14 @@ export function computeRetro({ year, couple, blind }) {
     const cry = ent.filter(e => e.tags.includes('chorei'));
     const cryT = [...new Set(cry.map(e => e.title))];
     if (cry.length) S.push({ kind: 'big', big: '🥲 ' + cry.length, title: cry.length === 1 ? 'vez que alguém chorou' : 'vezes que alguém chorou', sub: cryT.slice(0, 3).map(esc).join(', ') });
+    const dj = state.couple?.since ? Math.floor((Date.now() - new Date(state.couple.since + 'T12:00')) / 864e5) : null, djl = diasNaoSaoHoras(dj);
+    if (djl) S.push({ kind: 'big', big: dj.toLocaleString('pt-BR'), title: 'dias juntos', sub: `E ${esc(djl)}` });
     S.push({ kind: 'outro', title: 'Que venham mais sessões', sub: `${esc(firstName(me))} + ${esc(firstName(pa))}. Pipoca no colo, celular de lado.` });
   } else {
     S.push({ kind: 'intro', title: 'Minha retrospectiva', sub: year === 'tudo' ? 'Desde a primeira sessão' : String(year) });
     if (!mine.length) { S.push({ kind: 'big', big: '0', title: 'filmes ' + label, sub: 'Registre o que você assistir e volte aqui depois.' }); return S; }
     const films = mine.filter(e => e.media_type === 'movie').length;
-    S.push({ kind: 'big', big: String(mine.length), title: `títulos ${label}`, sub: `${mix(films, mine.length - films)}.` });
+    S.push({ kind: 'big', big: String(mine.length), title: `títulos ${label}`, sub: `${mix(films, mine.length - films)}.${mine.length >= 10 ? ` Isso é: ${esc(firstName(me))}!` : ''}` });
     const byMonth = {}; mine.forEach(e => { const m = +String(e.watched_on || e.created_at || '').slice(5, 7); if (m) byMonth[m] = (byMonth[m] || 0) + 1; });
     const bm = topOf(byMonth);
     if (bm && bm[1] > 1) S.push({ kind: 'big', big: MESES[bm[0] - 1], title: 'foi o seu mês mais cinéfilo', sub: `${bm[1]} títulos.` });
@@ -74,6 +78,10 @@ export function computeRetro({ year, couple, blind }) {
     if (tt) S.push({ kind: 'big', big: '#' + esc(tt[0]), title: 'foi a sua tag mais usada', sub: `${tt[1]} vez${tt[1] === 1 ? '' : 'es'}.` });
     const a = avg(rated.map(e => e.rating));
     if (a != null) S.push({ kind: 'big', big: fmt(a), title: 'é a sua nota média', sub: a >= 8 ? 'Coração mole pro cinema.' : a < 6.5 ? 'Crítica braba, tipo pinscher.' : 'Justa e equilibrada.' });
+    const tens = rated.filter(e => e.rating === 10);
+    if (tens.length > 1) S.push({ kind: 'big', big: '🔥 ' + tens.length, title: 'notas 10', sub: `Aí é loucura! ${tens.slice(0, 3).map(e => esc(e.title)).join(', ')}.` });
+    const dIn = daysSince(me.created_at), dl = diasNaoSaoHoras(dIn);
+    if (dl) S.push({ kind: 'big', big: dIn.toLocaleString('pt-BR'), title: 'dias de Tutscine', sub: `E ${esc(dl)}` });
     S.push({ kind: 'outro', title: 'Que venham mais sessões', sub: state.members.length < 2 ? 'E fica melhor a dois: conecte seu par na aba Par.' : '' });
   }
   return S;

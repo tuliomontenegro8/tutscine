@@ -55,7 +55,7 @@ function seed(meName = 'Túlio', partnerName = 'Isadora', coupleName) {
   const E = (user, id, rating, comment, tags, together, d, type, extra = {}) => ({ id: uid(), user_id: user, ...ref(id, type), rating, comment, tags, together, private: false, season_ratings: {}, progress: null, watched_on: today(d), created_at: new Date().toISOString(), ...extra });
   return {
     couple: { id: 'c1', name: coupleName || `${meName} + ${partnerName}`, tagline: 'Neurônios compartidos, pipoca dividida.', color: '#0abab5', art: 'calangos', since: null, invite_code: 'T8TUTS', plan: 'free' },
-    members: [{ id: T, display_name: meName, color: '#0abab5' }, { id: I, display_name: partnerName, color: '#e0913f' }],
+    members: [{ id: T, display_name: meName, color: '#0abab5', created_at: new Date(Date.now() - 88 * 864e5).toISOString() }, { id: I, display_name: partnerName, color: '#e0913f', created_at: new Date(Date.now() - 80 * 864e5).toISOString() }],
     entries: [
       E(T, 1, 9.5, 'Chorei no final e não tenho vergonha. O pai e o filho na praia acabaram comigo.', ['chorei', 'romance bom'], true, 3),
       E(I, 1, 10, 'Meu filme favorito da vida. Assistiria toda semana.', ['obra-prima', 'chorei'], true, 3),
@@ -163,6 +163,16 @@ export function installDemo() {
   };
   friends.accept = async id => { const f = db.friends.find(x => x.id === id); if (f) f.status = 'accepted'; sync(); };
   friends.remove = async id => { db.friends = db.friends.filter(f => f.id !== id); sync(); };
+  // "Você me ama?": na prévia, o par responde sozinho depois de uns segundos
+  couples.love = async p => {
+    const a = { id: uid(), couple_id: 'c1', actor: db.me, kind: 'love', payload: p, created_at: new Date().toISOString() };
+    db.activity.unshift(a); sync();
+    const other = db.members.find(m => m.id !== db.me);
+    if (p.q === 'ask' && other) setTimeout(() => {
+      const r = { id: uid(), couple_id: 'c1', actor: other.id, kind: 'love', payload: { q: 'answer', text: 'Mais que pipoca com manteiga' }, created_at: new Date().toISOString() };
+      db.activity.unshift(r); sync(); pushActivity(r);
+    }, 2500);
+  };
   couples.leave = async () => {
     const name = db.members.find(m => m.id === db.me)?.display_name;
     const keep = db.entries.filter(e => e.user_id === db.me).map(e => ({ ...e, user_id: T, together: false }));
@@ -240,7 +250,7 @@ export function installDemo() {
     stage: () => db.onboarded ? 'done' : db.step,
     signUp: name => { db = seedSolo(name || 'Você'); save(); },
     createCouple: name => { db.coupleName = name; db.step = 'invite'; save(); return 'T8TUTS'; },
-    partnerJoins: name => { const mine = db.entries.filter(e => e.user_id === T); const fr = db.friends; const w = db.watch, it = db.interest; const d = seed(db.myName, name || 'Isadora'); d.entries = d.entries.filter(e => e.user_id !== T || e.together).concat(mine.filter(e => !d.entries.some(x => x.user_id === T && x.tmdb_id === e.tmdb_id && x.media_type === e.media_type))); d.friends = fr; d.myName = db.myName; d.watch = w.concat(d.watch.filter(x => !w.some(y => y.tmdb_id === x.tmdb_id))); d.interest = it.concat(d.interest.filter(x => !it.some(y => y.watch_id === x.watch_id && y.user_id === x.user_id))); db = d; sync(); },
+    partnerJoins: name => { const mine = db.entries.filter(e => e.user_id === T); const fr = db.friends; const w = db.watch, it = db.interest; const d = seed(db.myName, name || 'Isadora'); d.entries = d.entries.filter(e => e.user_id !== T || e.together).concat(mine.filter(e => !d.entries.some(x => x.user_id === T && x.tmdb_id === e.tmdb_id && x.media_type === e.media_type))); d.friends = fr; d.myName = db.myName; d.recovery = db.recovery; d.watch = w.concat(d.watch.filter(x => !w.some(y => y.tmdb_id === x.tmdb_id))); d.interest = it.concat(d.interest.filter(x => !it.some(y => y.watch_id === x.watch_id && y.user_id === x.user_id))); db = d; sync(); },
     joinCouple: function () { this.partnerJoins('Isadora'); },
     myCode: () => 'TUTS88',
     myName: () => db.myName,

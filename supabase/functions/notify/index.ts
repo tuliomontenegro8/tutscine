@@ -18,6 +18,7 @@ const text = (who: string, a: any, blind = false) => {
     case 'match': return { body: `Deu match: ${t}`, url: './#/decidir' };
     case 'stream': return { body: `🍿 ${t} chegou no streaming${a.payload?.providers?.length ? ': ' + a.payload.providers.slice(0, 3).join(', ') : ''}!`, url: './' };
     case 'shared': return { body: `${who} deu a nota do casal para ${t}`, url: './#/juntos' };
+    case 'love': return a.payload?.q === 'ask' ? { body: `${who} quer saber: Você me ama? 💘`, url: './#/juntos' } : { body: `${who} respondeu: “${a.payload?.text ?? ''}”`, url: './#/juntos' };
     default: return { body: `${who} mexeu no Tutscine`, url: './' };
   }
 };
