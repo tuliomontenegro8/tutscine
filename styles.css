@@ -609,3 +609,14 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .love-box small { opacity: .9; }
 .link.brb { display: block; margin: 14px auto 0; }
 .days-line { margin: -6px 0 12px; }
+
+
+/* Navegadores antigos (sem light-dark()): usa as cores claras para nada ficar sem cor */
+@supports not (color: light-dark(#000, #fff)) {
+  :root { --bg: #f6efe6; --surface: #fffaf4; --surface-2: #efe4d7; --ink: #24170f; --muted: #76604f; --line: rgba(36, 23, 15, .1); --tiffany-ink: #04807c; --tiffany-soft: #d4f3f1; --panel: #2a1a12; --caramel-ink: #a85a12; --danger: #b3261e; }
+  :root[data-theme="rubronegro"] { --tiffany-ink: #c4122a; --tiffany-soft: #ffe0e2; --panel: #141010; --caramel-ink: #b0101f; --bg: #f6f1f0; --surface-2: #ece3e2; }
+  :root[data-theme="rose"] { --tiffany-ink: #a1544a; --tiffany-soft: #fbe6e2; --panel: #4a2b2a; --caramel-ink: #94573a; --bg: #f8efec; }
+  :root[data-theme="navalha"] { --tiffany-ink: #7d5e2a; --tiffany-soft: #f1e7d6; --panel: #1d2125; --caramel-ink: #7d5320; --bg: #eceae6; --surface: #fbfaf8; --surface-2: #e1ded8; --ink: #1d2125; --muted: #5e6166; }
+  :root[data-theme="orquidea"] { --tiffany-ink: #7440b8; --tiffany-soft: #efe4fc; --panel: #33204a; --caramel-ink: #a8336d; --bg: #f6f1f8; }
+  .flake { color: #5fbfba; }
+}
