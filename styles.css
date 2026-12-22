@@ -620,3 +620,4 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
   :root[data-theme="orquidea"] { --tiffany-ink: #7440b8; --tiffany-soft: #efe4fc; --panel: #33204a; --caramel-ink: #a8336d; --bg: #f6f1f8; }
   .flake { color: #5fbfba; }
 }
+.taste-lead { margin: -6px 0 12px; font-weight: 600; color: var(--tiffany-ink); }

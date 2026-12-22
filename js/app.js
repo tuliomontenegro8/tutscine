@@ -556,7 +556,7 @@ function tasteSheet() {
   const chips = (sel, avoid = []) => `<div class="vibes">${GENRES.filter(v => !avoid.includes(v.id)).map(v => `<button type="button" class="vibe" data-v="${v.id}" aria-pressed="${sel.includes(v.id)}"><span class="ge">${v.emoji}</span><span>${esc(v.label)}</span></button>`).join('')}</div>`;
   const seg = (id, val, opts) => `<div class="seg wrap" data-seg="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
   const steps = [
-    () => `${ofN(1)}<h2>Eiii, jogador! Do que você gosta?</h2><p class="muted">Um gênero por vez: dá pra amar suspense e fugir de terror. Marque quantos quiser.</p>${chips(t.vibes)}`,
+    () => `<p class="taste-lead">Marca o que você curte, e o Tutscine acerta mais nas dicas.</p>${ofN(1)}<h2>Do que você gosta?</h2><p class="muted">Um gênero por vez: dá pra amar suspense e fugir de terror. Marque quantos quiser.</p>${chips(t.vibes)}`,
     () => `${ofN(2)}<h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Isso nunca vai aparecer nas suas sugestões. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
     () => `${ofN(3)}<h2>Seu jeito de assistir</h2><p class="lbl">Filmes ou séries?</p>${seg('kind', t.kind, [['movie', 'Filmes'], ['tv', 'Séries'], ['both', 'Os dois']])}
       <p class="lbl">Nacional ou gringo?</p>${seg('origin', t.origin, [['br', 'Nacional'], ['gringo', 'Gringo'], ['tanto', 'Tanto faz']])}
@@ -592,7 +592,7 @@ function tasteSheet() {
     picks[ty] = all.filter(x => !seen.has(key(x)) && seen.add(key(x))).slice(0, 15);
     if (curType() === ty) draw(s);
   }
-  openSheet(`${head('Seu gosto')}<div id="tb" class="taste"></div>
+  openSheet(`${head('Eiii, jogador! Queremos te conhecer')}<div id="tb" class="taste"></div>
     <div class="taste-nav"><button class="btn ghost" id="t-back">Voltar</button><button class="btn" id="t-next">Continuar</button></div>
     <button class="link" id="t-skip" style="justify-self:center">Pular por agora</button>`, s => {
     draw(s);
