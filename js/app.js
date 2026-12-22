@@ -210,7 +210,7 @@ async function titleSheet(t) {
         <p class="muted">${[d.year, d.runtime ? d.runtime + ' min' : '', d.seasons ? d.seasons + ' temporadas' : ''].filter(Boolean).map(esc).join(' · ')}</p>
         ${d.genres?.length ? `<p class="small muted">${d.genres.map(esc).join(', ')}</p>` : ''}
         ${d.vote ? `<p class="pub" title="Média de quem avaliou no TMDB, o público geral">${pub(d.vote)}<span>nota do público</span></p>` : ''}
-        ${others.map(e => `<div class="row" style="display:flex;gap:8px;align-items:center">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="small"><b>${esc(first(person(e.user_id)))}</b>${blind(e) ? ' · às cegas' : e.progress ? ' · ' + esc(progressText(e.progress)) : ''}</span></div>`).join('')}
+        ${others.map(e => `<div class="who-rated"><div class="row" style="display:flex;gap:8px;align-items:center">${blind(e) ? '<span class="score none">?</span>' : score(e.rating)}<span class="small"><b>${e.user_id === state.user.id ? 'Você' : esc(first(person(e.user_id)))}</b>${blind(e) ? ' · às cegas' : e.progress ? ' · ' + esc(progressText(e.progress)) : ''}${e.watched_on ? ' · ' + dateBR(e.watched_on) : ''}</span></div>${!blind(e) && e.comment ? `<p class="small muted">“${esc(e.comment)}”</p>` : ''}</div>`).join('')}
       </div>
       ${d.media_type === 'tv' ? `<div class="overview">${evolution(d, d.season_list)}</div>` : ''}
       ${d.overview ? `<p class="overview">${esc(d.overview)}</p>` : ''}
@@ -1090,7 +1090,7 @@ function render() {
 view.addEventListener('click', async e => {
   const t = e.target;
   const entry = t.closest('[data-entry]');
-  if (entry) { const en = state.entries.find(x => x.id === entry.dataset.entry); return en.user_id === state.user.id ? logSheet(en, en) : blind(en) ? coupleSheet(en) : titleSheet(en); }
+  if (entry) { const en = state.entries.find(x => x.id === entry.dataset.entry); return blind(en) ? coupleSheet(en) : titleSheet(en); }
   const duo = t.closest('[data-duo]'); if (duo) return coupleSheet(togetherItems().find(x => key(x) === duo.dataset.duo));
   const w = t.closest('[data-watch]'); if (w) return watchSheet(state.watch.find(x => x.id === w.dataset.watch));
   const chip = t.closest('.chip'); if (chip) { filters[chip.parentElement.dataset.filter] = chip.dataset.v; return render(); }

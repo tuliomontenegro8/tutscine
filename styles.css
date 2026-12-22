@@ -213,6 +213,8 @@ p { margin: 0; }
 @keyframes found { to { transform: scale(1.8) translateY(-30px); opacity: 0; } }
 .foco .festa-fire .fl, .foco .bandeirinhas i, .foco .egg { animation: none !important; }
 input:disabled { opacity: .45; }
+.who-rated { display: grid; gap: 2px; margin-top: 6px; }
+.who-rated p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .sortby { display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 14px; color: var(--muted); margin: 4px 0 6px; }
 .sortby select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 8px 10px; font: inherit; font-weight: 600; }
 .pub { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
