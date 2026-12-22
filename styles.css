@@ -187,6 +187,31 @@ p { margin: 0; }
 .round.sm.yes[aria-pressed="true"] svg { animation: pop .35s var(--ease); }
 .btn.sm { min-height: 40px; padding: 6px 14px; font-size: 14px; }
 .stream-box { display: grid; gap: 10px; }
+/* Datas comemorativas */
+.festa { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
+.flake { position: absolute; top: -20px; color: light-dark(#5fbfba, #ffffff); animation: fall linear infinite; }
+.flake svg { width: 100%; height: auto; display: block; }
+@keyframes fall { from { transform: translate3d(0, -20px, 0) rotate(0); } to { transform: translate3d(40px, 105vh, 0) rotate(240deg); } }
+.confete { position: absolute; top: -20px; width: 8px; height: 14px; border-radius: 2px; animation: fall linear infinite; opacity: .7; }
+.burst { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--c); animation: burst 6.8s ease-out infinite; opacity: 0;
+  box-shadow: 0 -38px 0 var(--c), 27px -27px 0 var(--c), 38px 0 0 var(--c), 27px 27px 0 var(--c), 0 38px 0 var(--c), -27px 27px 0 var(--c), -38px 0 0 var(--c), -27px -27px 0 var(--c); }
+@keyframes burst { 0% { transform: scale(.1); opacity: 0; } 4% { opacity: .9; } 18% { transform: scale(1); opacity: 0; } 100% { opacity: 0; } }
+.bandeirinhas { position: absolute; top: calc(var(--top) + 66px); left: -10px; right: -10px; display: flex; justify-content: space-between; height: 22px; }
+.bandeirinhas::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.bandeirinhas i { width: 18px; height: 20px; background: var(--c); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); opacity: .85; transform-origin: top; animation: sway 3s ease-in-out infinite alternate; }
+.bandeirinhas i:nth-child(odd) { animation-delay: -1.5s; }
+@keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.logo { position: relative; }
+.festa-hat { position: absolute; left: -6px; top: -12px; width: 30px; transform: rotate(-18deg); pointer-events: none; }
+.festa-fire { position: absolute; left: 30px; top: 22px; width: 22px; pointer-events: none; }
+.festa-fire .fl { transform-origin: 50% 90%; animation: flicker .9s ease-in-out infinite alternate; }
+@keyframes flicker { from { transform: scaleY(.9) skewX(-3deg); } to { transform: scaleY(1.08) skewX(3deg); } }
+.egg { position: fixed; width: 34px; height: 42px; border: 0; padding: 0; background: none; pointer-events: auto; z-index: 41; animation: wobble 2.4s ease-in-out infinite; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .18)); }
+.egg svg { width: 100%; height: 100%; }
+.egg.found { animation: found .5s ease-in forwards; }
+@keyframes wobble { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes found { to { transform: scale(1.8) translateY(-30px); opacity: 0; } }
+.foco .festa-fire .fl, .foco .bandeirinhas i, .foco .egg { animation: none !important; }
 .perks { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .perk { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow);
   animation: rise .4s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }

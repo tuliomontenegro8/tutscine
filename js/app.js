@@ -8,6 +8,7 @@ import { ARTS, coupleArt } from './art.js';
 import { STICKERS, sticker, hasSticker } from './stickers.js';
 import { VIBES, genresOf, recommendations, hideRec } from './recs.js';
 import { computeRetro, shareText } from './retro.js';
+import { festaHoje, FESTAS, startFesta, stopFesta } from './festa.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -417,6 +418,7 @@ function meSheet() {
   const m = me();
   const theme = prefs.theme || 'tiffany', deco = prefs.deco || 'claquete';
   openSheet(`${head('Você')}
+    ${festaHoje() ? `<label class="switch-row" style="margin:0 0 12px"><span><b>Enfeites de ${esc(FESTAS[festaHoje()]?.nome || 'datas')}</b><small class="muted">Decoração leve nas datas comemorativas.</small></span><input type="checkbox" id="festa-on" ${prefs.festaOff ? '' : 'checked'}></label>` : ''}
     <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver? Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
     <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button></div>
     <form class="form" id="f-me">
@@ -438,6 +440,7 @@ function meSheet() {
       ${partner() ? `<button class="btn dark block" id="switch">Ver como ${esc(first(partner()))}</button>` : ''}<button class="btn ghost block" id="reset">Recomeçar a prévia</button></div>`
     : '<button class="btn danger block" id="out" style="margin-top:14px">Sair da conta</button>'}
     ${state.members.length > 1 ? '<button class="btn danger block" id="leave" style="margin-top:4px">Desconectar do casal</button>' : ''}`, s => {
+    $('#festa-on', s)?.addEventListener('change', e => { setPref('festaOff', !e.target.checked); applyFesta(); });
     $('#me-push', s).onclick = () => { closeSheet(); setTimeout(activitySheet, 250); };
     $('#me-pw', s).onclick = () => { closeSheet(); setTimeout(passwordSheet, 250); };
     $('#me-code', s).onclick = async () => {
@@ -451,7 +454,7 @@ function meSheet() {
     $('#stk', s).onclick = e => { const b = e.target.closest('[data-stk]'); if (!b) return; avatar = b.dataset.stk; $$('#stk button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); $('#stk-name', s).textContent = b.title; };
     $('#themes', s).onclick = e => { const b = e.target.closest('[data-theme]'); if (!b) return; setPref('theme', b.dataset.theme); $$('#themes button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); };
     $('#decos', s).onclick = e => { const b = e.target.closest('[data-deco]'); if (!b) return; setPref('deco', b.dataset.deco); $$('#decos button', s).forEach(x => x.setAttribute('aria-pressed', x === b)); lastRoute = ''; render(); };
-    $('#foco', s).onchange = e => { setPref('foco', e.target.checked); lastRoute = ''; render(); toast(e.target.checked ? 'Modo foco ligado. Com carinho.' : 'Modo foco desligado'); };
+    $('#foco', s).onchange = e => { setPref('foco', e.target.checked); applyFesta(); lastRoute = ''; render(); toast(e.target.checked ? 'Modo foco ligado. Com carinho.' : 'Modo foco desligado'); };
     $('#f-me', s).onsubmit = async e => {
       e.preventDefault();
       try { await profile.update({ display_name: $('#me-name', s).value.trim() || m.display_name, space_name: $('#me-space', s).value.trim() || null, color, avatar: avatar === 'letra' ? null : avatar }); await refresh(); lastRoute = ''; render(); toast('Salvo'); closeSheet(); } catch (err) { fail(err); }
@@ -578,6 +581,15 @@ function passwordSheet() {
       try { await auth.newPassword(nw); closeSheet(); toast('Senha trocada!'); } catch (e2) { err(/weak|short/i.test(e2.message) ? 'Essa senha é fraca demais. Tenta outra.' : 'Não deu certo. Tenta de novo?'); }
     };
   });
+}
+
+/* ---------------- Datas comemorativas ---------------- */
+function applyFesta(greet = false) {
+  const k = prefs.festaOff ? null : festaHoje();
+  if (!k) return stopFesta();
+  startFesta(k, { onEgg: n => { toast(n >= 3 ? '🐣 Achou os 3 ovinhos! Feliz Páscoa!' : `🥚 Achou ${n} de 3 ovinhos!`); if (n >= 3) confetti(); } });
+  const tag = 'festa-' + k + '-' + new Date().toDateString();
+  if (greet && !prefs[tag]) { setPref(tag, true); setTimeout(() => toast(FESTAS[k].msg), 1600); }
 }
 
 /* ---------------- Avisos de streaming ---------------- */
@@ -1149,6 +1161,7 @@ async function enter() {
   myTaste = await taste.get().catch(() => null);
   render();
   checkAlerts();
+  applyFesta(true);
   const has = await auth.hasRecovery().catch(() => true); // se o banco ainda não tem a função, segue sem
   if (!has) { try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
   if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 400); }
