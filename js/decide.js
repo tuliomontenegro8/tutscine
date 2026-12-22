@@ -1,25 +1,51 @@
-// "Vamos assistir o quê?": perguntas e escolha das 8 opções da rodada.
+// "Vamos assistir o quê?": perguntas e escolha das opções da rodada.
+// Regras que dão firmeza ao resultado:
+//  * filme ou série é a primeira pergunta;
+//  * o gênero escolhido é SEMPRE respeitado (para completar as opções, afrouxamos época,
+//    exigência, duração e origem, nunca o gênero);
+//  * o que você marcou como "não desce" no seu gosto nunca aparece;
+//  * já visto não volta; cada opção mostra o motivo de ter aparecido.
 import { state, movies } from './api.js';
+import { GENRES, genre, genresOf, labelOf } from './genres.js';
 
+// fx = o que cada resposta muda na busca (as perguntas divertidas também mexem no resultado)
 const Q = {
-  mood: { title: 'Qual é o clima de hoje?', options: [
-    { v: 'rir', label: 'Dar risada', hint: 'comédia, coisa boba' },
-    { v: 'emocionar', label: 'Se emocionar', hint: 'drama, romance' },
-    { v: 'tensao', label: 'Ficar tenso', hint: 'suspense, terror, mistério' },
-    { v: 'acao', label: 'Adrenalina', hint: 'ação, aventura, ficção' },
-    { v: 'pensar', label: 'Pensar junto', hint: 'documentário, mistério, drama' },
-    { v: 'tanto', label: 'Surpreenda a gente', hint: 'qualquer coisa boa' },
+  kind: { title: 'Filme ou série?', options: [
+    { v: 'movie', label: 'Filme', hint: 'começo, meio e fim hoje' },
+    { v: 'tv', label: 'Série', hint: 'uns episódios' },
+    { v: 'tanto', label: 'Tanto faz', hint: 'mistura os dois' },
   ]},
-  time: { title: 'Quanto tempo vocês têm?', options: [
-    { v: 'curto', label: 'Pouco', hint: 'até 1h40' },
-    { v: 'normal', label: 'Um filme normal', hint: 'até 2h20' },
+  genero: { title: 'Eiii, jogador! Qual é o gênero de hoje?', multi: true, hint: 'Pode marcar mais de um.',
+    opts: a => [...GENRES.filter(g => a.kind === 'tanto' || (g[a.kind] || []).length).map(g => ({ v: g.id, label: `${g.emoji} ${g.label}` })), { v: 'tanto', label: '🎲 Surpreenda', hint: 'qualquer gênero' }] },
+  tempo: { title: 'Quanto tempo vocês têm?', when: a => a.kind !== 'tv', options: [
+    { v: 'curto', label: 'Rapidinho', hint: 'até 1h40', fx: { max: 100 } },
+    { v: 'normal', label: 'Um filme normal', hint: 'até 2h20', fx: { max: 140 } },
     { v: 'livre', label: 'A noite toda', hint: 'sem limite' },
-    { v: 'serie', label: 'Uns episódios', hint: 'série' },
   ]},
-  weight: { title: 'Leve ou pesado?', options: [
-    { v: 'leve', label: 'Bem leve', hint: 'nada de sofrer hoje' },
-    { v: 'tanto', label: 'Tanto faz', hint: '' },
-    { v: 'pesado', label: 'Pode vir pesado', hint: 'aguentamos' },
+  energia: { title: 'Como tá a bateria hoje?', options: [
+    { v: 'cheia', label: '🔋 100%, bora!', hint: 'pode ter correria e tensão', fx: { boost: ['acao', 'aventura', 'suspense'] } },
+    { v: 'eco', label: '🪫 Modo economia', hint: 'algo leve e gostoso', fx: { weight: 'leve', max: 125, boost: ['comedia', 'romance', 'animacao'] } },
+    { v: 'po', label: '😴 Só o pó da rabiola', hint: 'curtinho e sem esforço', fx: { weight: 'leve', max: 105, acclaim: 'pipoca', boost: ['comedia', 'animacao'] } },
+  ]},
+  choro: { title: 'Qual é o nível de choro permitido?', options: [
+    { v: 'zero', label: '🙅 Zero lágrimas', hint: 'hoje não', fx: { weight: 'leve', avoid: ['drama', 'guerra'] } },
+    { v: 'pouco', label: '🥲 Uma lagriminha vai', hint: '' },
+    { v: 'pode', label: '😭 Pode vir, tô preparado', hint: 'drama liberado', fx: { weight: 'pesado', boost: ['drama', 'romance'] } },
+  ]},
+  cerebro: { title: 'Quanto de cérebro você quer gastar?', options: [
+    { v: 'off', label: '🧠💤 Desligar o cérebro', hint: 'pipoca sem culpa', fx: { acclaim: 'pipoca', boost: ['acao', 'comedia'] } },
+    { v: 'medio', label: '🤔 Pensar um pouquinho', hint: '', fx: { acclaim: 'bom' } },
+    { v: 'frita', label: '🔥 Fritar os neurônios compartidos', hint: 'plot twist e roteiro esperto', fx: { acclaim: 'top', boost: ['misterio', 'ficcao', 'suspense'] } },
+  ]},
+  lanche: { title: 'Se o filme fosse um lanche, seria…', options: [
+    { v: 'doce', label: '🍿 Pipoca doce', hint: 'fofo e divertido', fx: { weight: 'leve', boost: ['comedia', 'romance', 'animacao'] } },
+    { v: 'bacon', label: '🥓 Pipoca salgada com bacon', hint: 'intenso', fx: { boost: ['acao', 'suspense', 'crime'] } },
+    { v: 'cafe', label: '☕ Cafezinho passado na hora', hint: 'daqueles premiados', fx: { acclaim: 'top', boost: ['drama', 'historia'] } },
+    { v: 'brigadeiro', label: '🍫 Brigadeiro de panela', hint: 'conforto puro', fx: { weight: 'leve', boost: ['romance', 'familia', 'comedia'] } },
+  ]},
+  celular: { title: 'Vai ter celular na mão durante o filme?', options: [
+    { v: 'zap', label: '📱 Vou ficar no zap, confesso', hint: 'algo fácil de acompanhar', fx: { acclaim: 'pipoca', weight: 'leve', max: 120 } },
+    { v: 'foco', label: '🙌 Celular longe, foco total', hint: 'pode ser mais denso', fx: { acclaim: 'top' } },
   ]},
   era: { title: 'De que época?', options: [
     { v: 'novo', label: 'Lançamentos', hint: 'dos últimos 3 anos' },
@@ -32,148 +58,164 @@ const Q = {
     { v: 'gringo', label: 'Gringo', hint: 'feito lá fora' },
     { v: 'tanto', label: 'Tanto faz', hint: '' },
   ]},
-  acclaim: { title: 'Quão exigentes vocês estão?', options: [
-    { v: 'top', label: 'Só aclamados', hint: 'nota alta da crítica e do público' },
-    { v: 'bom', label: 'Bom já serve', hint: '' },
-    { v: 'pipoca', label: 'Pipoca sem culpa', hint: 'pode ser bobinho' },
-  ]},
-  romance: { title: 'E o romance?', options: [
-    { v: 'sim', label: 'Quero romance', hint: 'clima a dois' },
-    { v: 'tanto', label: 'Tanto faz', hint: '' },
-    { v: 'nao', label: 'Nada de romance', hint: 'hoje não' },
-  ]},
-  animation: { title: 'Animação vale?', options: [
-    { v: 'sim', label: 'Vale', hint: 'desenho também é cinema' },
-    { v: 'nao', label: 'Hoje não', hint: 'só live-action' },
-  ]},
   caso: { title: 'Qual é o caso de hoje?', options: [
-    { v: 'crime', label: 'Crime e investigação', hint: 'quem fez e como fez' },
-    { v: 'real', label: 'Baseado em fatos', hint: 'documentário, história real' },
-    { v: 'drama', label: 'Drama de gente grande', hint: 'diálogo afiado, poder, tribunal' },
+    { v: 'crime', label: 'Crime e investigação', hint: 'quem fez e como fez', fx: { genres: ['crime', 'misterio'] } },
+    { v: 'real', label: 'Baseado em fatos', hint: 'documentário, história real', fx: { genres: ['documentario', 'historia'] } },
+    { v: 'drama', label: 'Drama de gente grande', hint: 'diálogo afiado, poder, tribunal', fx: { genres: ['drama'] } },
     { v: 'tanto', label: 'Me apresente as provas', hint: 'qualquer coisa séria e boa' },
   ]},
-  vibe: { title: 'Qual é a vibe?', options: [
-    { v: 'rir', label: 'Rir à toa', hint: 'comédia sem compromisso' },
-    { v: 'fofo', label: 'Coisa fofinha', hint: 'animação, família, romance' },
-    { v: 'acao', label: 'Aventura leve', hint: 'pipoca boa' },
-    { v: 'tanto', label: 'Tanto faz', hint: 'tô de buenas' },
+  vibe: { title: 'Eiii, jogador! Qual é a vibe?', options: [
+    { v: 'rir', label: '😂 Rir à toa', hint: 'comédia sem compromisso', fx: { genres: ['comedia'] } },
+    { v: 'fofo', label: '🥰 Coisa fofinha', hint: 'animação, família, romance', fx: { genres: ['animacao', 'familia', 'romance'] } },
+    { v: 'aventura', label: '🗺️ Aventura leve', hint: 'pipoca boa', fx: { genres: ['aventura'] } },
+    { v: 'tanto', label: '😎 Tanto faz', hint: 'tô de buenas' },
   ]},
   source: { title: 'De onde vem a escolha?', options: [
     { v: 'lista', label: 'Da nossa lista', hint: 'o que já queríamos ver' },
     { v: 'mix', label: 'Misturar', hint: 'lista + novidades' },
-    { v: 'novo', label: 'Algo novo', hint: 'descobrir juntos' },
+    { v: 'novo', label: 'Algo novo', hint: 'descobrir' },
   ]},
 };
 
-// Modos do "Vamos assistir o quê?"
+const n = ids => ids.length;
 export const MODES = [
-  { id: 'kickinho', name: 'Modo Kickinho', hint: '4 perguntas, decisão rápida', ids: ['mood', 'time', 'weight', 'source'] },
-  { id: 'cafezinho', name: 'Modo Cafezinho', hint: '6 perguntas, sem pressa', ids: ['mood', 'time', 'weight', 'era', 'origin', 'source'] },
-  { id: 'pendulo', name: 'Modo Pêndulo', hint: '9 perguntas, escolha pensada', ids: ['mood', 'time', 'weight', 'era', 'origin', 'acclaim', 'romance', 'animation', 'source'] },
-  { id: 'debuenas', name: 'Modo Tô de Buenas', hint: '3 perguntas, zero estresse', ids: ['vibe', 'time', 'source'], preset: { weight: 'leve', acclaim: 'bom' } },
-  { id: 'advogada', name: 'Modo Advogada', hint: 'A verdade tem que ser dita. Só coisa séria e bem avaliada', ids: ['caso', 'time', 'origin', 'era', 'source'], preset: { weight: 'pesado', acclaim: 'top' } },
-];
+  { id: 'kickinho', name: 'Modo Kickinho', tag: 'decisão rápida', ids: ['kind', 'genero', 'energia', 'source'] },
+  { id: 'cafezinho', name: 'Modo Cafezinho', tag: 'sem pressa', ids: ['kind', 'genero', 'tempo', 'choro', 'cerebro', 'source'] },
+  { id: 'pendulo', name: 'Modo Pêndulo', tag: 'escolha pensada', ids: ['kind', 'genero', 'tempo', 'era', 'origin', 'lanche', 'choro', 'cerebro', 'celular', 'source'] },
+  { id: 'debuenas', name: 'Modo Tô de Buenas', tag: 'zero estresse', ids: ['kind', 'vibe', 'source'], preset: { weight: 'leve', acclaim: 'bom' } },
+  { id: 'advogada', name: 'Modo Advogada', tag: 'a verdade tem que ser dita: só coisa séria e bem avaliada', ids: ['kind', 'caso', 'origin', 'era', 'source'], preset: { weight: 'pesado', acclaim: 'top' } },
+].map(m => ({ ...m, hint: `${n(m.ids)} perguntas, ${m.tag}` }));
 export const presetFor = mode => ({ ...(MODES.find(m => m.id === mode)?.preset || {}) });
 export const questionsFor = mode => (MODES.find(m => m.id === mode) || MODES[0]).ids.map(id => ({ id, ...Q[id] }));
-
-// Gêneros do TMDB (filmes e séries têm ids diferentes em alguns casos)
-const G = {
-  movie: { rir: [35], emocionar: [18, 10749], tensao: [53, 27, 9648], acao: [28, 12, 878], pensar: [99, 9648, 18], tanto: [], crime: [80, 9648], real: [99, 36], drama: [18], fofo: [16, 10751, 10749] },
-  tv: { rir: [35], emocionar: [18], tensao: [9648, 80], acao: [10759, 10765], pensar: [99, 9648], tanto: [], crime: [80, 9648], real: [99], drama: [18], fofo: [16, 10751] },
-};
-const HEAVY = [27, 10752, 80, 53];
-const LIGHT = [35, 16, 10751, 10749, 12];
-const MAX = { curto: 100, normal: 140, livre: 999, serie: 999 };
+export const optionsOf = (q, a) => q.opts ? q.opts(a) : q.options;
 
 export const key = t => `${t.media_type}:${t.tmdb_id}`;
 
-const YEARS = { novo: [new Date().getFullYear() - 3, 9999], recente: [2010, 9999], classico: [0, 1999] };
-const okYear = (t, a) => !YEARS[a.era] || !t.year || (t.year >= YEARS[a.era][0] && t.year <= YEARS[a.era][1]);
-function score(t, a, type) {
-  const g = G[type]?.[a.mood] || [];
-  const ids = t.genre_ids || [];
-  let s = 0;
-  if (a.romance === 'sim' && ids.includes(10749)) s += 2;
-  if (a.romance === 'nao' && ids.includes(10749)) s -= 4;
-  if (a.animation === 'nao' && ids.includes(16)) s -= 5;
-  if (!g.length || ids.some(i => g.includes(i))) s += 3; else s -= 2;
-  if (a.weight === 'leve') s += ids.some(i => HEAVY.includes(i)) ? -3 : ids.some(i => LIGHT.includes(i)) ? 1 : 0;
-  if (a.weight === 'pesado') s += ids.some(i => HEAVY.includes(i) || i === 18) ? 1 : 0;
-  return s;
+// Junta as respostas num "plano de busca"
+function plan(a, taste) {
+  const R = { weight: a.weight || 'tanto', acclaim: a.acclaim || 'bom', max: null, boost: [], avoid: [], genres: [], era: a.era, origin: a.origin || 'tanto', source: a.source || 'mix' };
+  for (const [qid, v] of Object.entries(a)) {
+    const q = Q[qid]; if (!q || q.multi) continue;
+    const fx = optionsOf(q, a)?.find(o => o.v === v)?.fx; if (!fx) continue;
+    if (fx.weight) R.weight = fx.weight;
+    if (fx.acclaim) R.acclaim = fx.acclaim;
+    if (fx.max) R.max = R.max ? Math.min(R.max, fx.max) : fx.max;
+    if (fx.boost) R.boost.push(...fx.boost);
+    if (fx.avoid) R.avoid.push(...fx.avoid);
+    if (fx.genres) R.genres.push(...fx.genres);
+  }
+  if (Array.isArray(a.genero)) R.genres.push(...a.genero.filter(g => g !== 'tanto'));
+  R.genres = [...new Set(R.genres)];
+  R.nope = (taste?.nope || []).filter(g => !R.genres.includes(g));
+  // Quem quer suspense e não marcou terror não recebe terror (e vice-versa vale para o "não desce")
+  if (R.genres.includes('suspense') && !R.genres.includes('terror')) R.nope.push('terror');
+  R.likes = taste?.vibes || [];
+  R.types = a.kind === 'tv' ? ['tv'] : a.kind === 'movie' ? ['movie'] : ['movie', 'tv'];
+  return R;
 }
 
+const YEARS = { novo: [new Date().getFullYear() - 3, 9999], recente: [2010, 9999], classico: [0, 1999] };
+const okYear = (t, R) => !YEARS[R.era] || !t.year || (t.year >= YEARS[R.era][0] && t.year <= YEARS[R.era][1]);
 const isBR = t => t.original_language === 'pt' || (t.origin_country || []).includes('BR');
-const okOrigin = (t, a) => a.origin === 'br' ? isBR(t) : a.origin === 'gringo' ? !isBR(t) : true;
+const okOrigin = (t, R) => R.origin === 'br' ? isBR(t) : R.origin === 'gringo' ? !isBR(t) : true;
+const HEAVY = { movie: [27, 10752, 80, 53, 18], tv: [80, 10768, 18] };
+const LIGHT = { movie: [35, 16, 10751, 10749, 12], tv: [35, 16, 10751] };
+const MINV = { pipoca: 6, bom: 6.6, top: 7.4 };
 
-// Sempre fecha 8 opções: começa respeitando todas as respostas e, se faltar,
-// vai afrouxando um filtro de cada vez (do menos ao mais importante).
-export async function buildCandidates(a, want = 8) {
-  if (a.caso) a = { ...a, mood: a.caso };
-  if (a.vibe) a = { ...a, mood: a.vibe };
-  const type = a.time === 'serie' ? 'tv' : 'movie';
+function score(t, R, type) {
+  const ids = t.genre_ids || [];
+  const has = gs => genresOf(gs, type).some(g => ids.includes(g));
+  let s = 0;
+  R.genres.forEach(g => { if (has([g])) s += 3; });
+  // Gênero principal vale mais: Whiplash tem "suspense" no TMDB, mas é um drama de música
+  const main = genresOf(R.genres, type);
+  if (main.length) s += main.includes(ids[0]) ? 3 : main.includes(ids[1]) ? 1 : -1;
+  R.boost.forEach(g => { if (has([g])) s += 1.2; });
+  R.avoid.forEach(g => { if (has([g])) s -= 2.5; });
+  R.likes.forEach(g => { if (has([g])) s += 0.8; });
+  if (R.weight === 'leve') s += ids.some(i => HEAVY[type].includes(i)) ? -2 : ids.some(i => LIGHT[type].includes(i)) ? 1 : 0;
+  if (R.weight === 'pesado') s += ids.some(i => HEAVY[type].includes(i)) ? 1 : 0;
+  s += (t.vote || 0) / 2.5;
+  return s;
+}
+function why(t, R, type, from) {
+  const ids = t.genre_ids || [];
+  const gl = R.genres.filter(g => genresOf([g], type).some(x => ids.includes(x))).map(g => genre(g).label);
+  const parts = [];
+  if (from === 'lista') parts.push('da sua lista');
+  if (gl.length) parts.push(gl.slice(0, 2).join(' + '));
+  else { const l = ids.map(i => labelOf(i, type)).filter(Boolean)[0]; if (l) parts.push(l); }
+  if (R.likes.some(g => genresOf([g], type).some(x => ids.includes(x))) && !gl.length) parts.push('combina com seu gosto');
+  return parts.join(' · ');
+}
+
+// Sempre tenta fechar as opções, mas sem nunca largar o gênero escolhido
+export async function buildCandidates(a, want = 8, taste = null) {
+  const R = plan(a, taste);
   const seen = new Set(state.entries.filter(e => e.user_id === state.user.id || state.members.some(m => m.id === e.user_id)).map(key).concat(state.shared.map(key)));
   const inList = new Set(state.watch.map(key));
   const out = [];
   const has = t => out.some(o => key(o) === key(t));
-  const add = (t, from, relaxed) => { if (out.length < want && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed }); };
+  const per = Math.ceil(want / R.types.length);
+  const add = (t, type, from, relaxed) => { if (out.length < want && !has(t)) out.push({ ...pickT(t), from, relaxed: !!relaxed, why: why(t, R, type, from) }); };
 
-  // 1) Da lista: interesse dos dois + combinação com as respostas
-  const listFor = strict => state.watch
-    .filter(w => (a.time === 'serie' ? w.media_type === 'tv' : w.media_type === 'movie' || a.time === 'livre'))
-    .filter(w => !strict || ((!w.runtime || w.media_type === 'tv' || w.runtime <= MAX[a.time]) && okYear(w, a) && okOrigin(w, a)))
-    .map(w => {
-      const lv = state.members.map(m => state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 2);
-      return { t: w, s: score(w, a, w.media_type) + lv.reduce((x, y) => x + y, 0) + Math.random() };
-    })
-    .sort((x, y) => y.s - x.s).map(x => x.t);
-  if (a.source !== 'novo') listFor(true).slice(0, a.source === 'lista' ? want : Math.ceil(want / 2)).forEach(t => add(t, 'lista'));
+  for (const type of R.types) {
+    const gids = genresOf(R.genres, type);
+    const nope = genresOf(R.nope, type).filter(g => !gids.includes(g));
+    const okGenre = t => (!gids.length || (t.genre_ids || []).some(g => gids.includes(g))) && !(t.genre_ids || []).some(g => nope.includes(g));
+    const limit = out.length + per;
+    const addT = (t, from, relaxed) => { if (out.length < Math.min(want, limit)) add(t, type, from, relaxed); };
 
-  // 2) Novidades do TMDB, sem repetir o que já viram ou já está na lista
-  const g = G[type][a.mood];
-  const without = [...(a.weight === 'leve' ? HEAVY : []), ...(a.animation === 'nao' ? [16] : []), ...(a.romance === 'nao' && type === 'movie' ? [10749] : [])];
-  const yr = YEARS[a.era], dk = type === 'movie' ? 'primary_release_date' : 'first_air_date';
-  const base = { sort_by: 'popularity.desc', 'vote_average.gte': a.acclaim === 'top' ? '7.6' : a.acclaim === 'pipoca' ? '5.8' : '6.8', 'vote_count.gte': a.origin === 'br' ? '30' : type === 'movie' ? '300' : '150' };
-  if (g.length) base.with_genres = g.join('|');
-  if (without.length) base.without_genres = without.join(',');
-  if (a.origin === 'br') base.with_origin_country = 'BR';
-  if (yr) { if (yr[0]) base[dk + '.gte'] = yr[0] + '-01-01'; if (yr[1] < 9999) base[dk + '.lte'] = yr[1] + '-12-31'; }
-  if (type === 'movie' && a.time !== 'livre') base['with_runtime.lte'] = String(MAX[a.time]);
+    // 1) Da lista: mesmo tipo e mesmo gênero
+    const fromList = strict => state.watch.filter(w => w.media_type === type && okGenre(w))
+      .filter(w => !strict || ((!R.max || !w.runtime || type === 'tv' || w.runtime <= R.max) && okYear(w, R) && okOrigin(w, R)))
+      .map(w => ({ w, s: score(w, R, type) + state.members.reduce((x, m) => x + (state.interest.find(i => i.watch_id === w.id && i.user_id === m.id)?.level ?? 2), 0) + Math.random() }))
+      .sort((x, y) => y.s - x.s).map(x => x.w);
+    if (R.source !== 'novo') fromList(true).slice(0, R.source === 'lista' ? per : Math.ceil(per / 2)).forEach(t => addT(t, 'lista'));
 
-  const drop = (p, ...ks) => { const c = { ...p }; ks.forEach(k => delete c[k]); return c; };
-  const steps = [
-    { p: base, strict: true },
-    { p: drop(base, dk + '.gte', dk + '.lte'), strict: false },                                   // esquece a época
-    { p: { ...drop(base, dk + '.gte', dk + '.lte'), 'vote_average.gte': '6', 'vote_count.gte': '50' } }, // menos exigente
-    { p: drop(base, dk + '.gte', dk + '.lte', 'with_genres', 'vote_average.gte') },                 // outro gênero
-    { p: drop(base, dk + '.gte', dk + '.lte', 'with_genres', 'vote_average.gte', 'with_runtime.lte') }, // mais longo
-    { p: { sort_by: 'popularity.desc', 'vote_count.gte': '100' } },                                // o que está em alta
-  ];
-  const fresh = (t, strict) => !seen.has(key(t)) && !inList.has(key(t)) && !has(t) && (!strict || (okYear(t, a) && okOrigin(t, a)));
-  if (a.source !== 'lista' || out.length < want) {
-    for (const [i, st] of steps.entries()) {
-      if (out.length >= want) break;
-      for (const page of i === 0 ? [1 + Math.floor(Math.random() * 3), 1] : [1, 2]) {
-        if (out.length >= want) break;
-        try {
-          const res = (await movies.discover(type, { ...st.p, page: String(page) }))
-            .filter(t => fresh(t, i === 0))
-            .map(t => ({ t, s: score(t, a, type) + Math.random() * 2 })).sort((x, y) => y.s - x.s).map(x => x.t);
-          res.forEach(t => add(t, 'novo', i > 0));
-        } catch (e) { console.warn(e); }
+    // 2) Novidades do TMDB
+    const yr = YEARS[R.era], dk = type === 'movie' ? 'primary_release_date' : 'first_air_date';
+    const base = { sort_by: 'popularity.desc', 'vote_average.gte': String(MINV[R.acclaim] || 6.6), 'vote_count.gte': R.origin === 'br' ? '30' : type === 'movie' ? '250' : '120' };
+    if (gids.length) base.with_genres = gids.join('|');
+    const without = [...nope, ...(R.weight === 'leve' ? HEAVY[type].filter(g => !gids.includes(g)).slice(0, 2) : [])];
+    if (without.length) base.without_genres = [...new Set(without)].join(',');
+    if (R.origin === 'br') base.with_origin_country = 'BR';
+    if (yr) { if (yr[0]) base[dk + '.gte'] = yr[0] + '-01-01'; if (yr[1] < 9999) base[dk + '.lte'] = yr[1] + '-12-31'; }
+    if (type === 'movie' && R.max) base['with_runtime.lte'] = String(R.max);
+    const drop = (p, ...ks) => { const c = { ...p }; ks.forEach(k => delete c[k]); return c; };
+    const steps = [
+      { p: base, strict: true },
+      { p: drop(base, dk + '.gte', dk + '.lte') },                                                       // esquece a época
+      { p: { ...drop(base, dk + '.gte', dk + '.lte'), 'vote_average.gte': '6', 'vote_count.gte': '60' } }, // menos exigente
+      { p: { ...drop(base, dk + '.gte', dk + '.lte', 'with_runtime.lte'), 'vote_average.gte': '5.8', 'vote_count.gte': '40' } }, // mais longo
+      { p: drop(base, dk + '.gte', dk + '.lte', 'with_runtime.lte', 'vote_average.gte', 'with_origin_country', 'without_genres') }, // só o gênero
+    ];
+    const fresh = (t, strict) => !seen.has(key(t)) && !inList.has(key(t)) && !has(t) && okGenre(t) && (!strict || (okYear(t, R) && okOrigin(t, R)));
+    if (R.source !== 'lista' || out.length < limit) {
+      for (const [i, st] of steps.entries()) {
+        if (out.length >= Math.min(want, limit)) break;
+        for (const page of i === 0 ? [1 + Math.floor(Math.random() * 2), 1, 2] : [1, 2, 3]) {
+          if (out.length >= Math.min(want, limit)) break;
+          try {
+            const res = await movies.discover(type, { ...st.p, page: String(page) });
+            res.filter(t => fresh(t, i === 0))
+              .map(t => ({ t, s: score(t, R, type) + Math.random() * 1.5 })).sort((x, y) => y.s - x.s)
+              .forEach(({ t }) => addT(t, 'novo', i > 0));
+            if (res.length < 20) break; // acabou a lista do TMDB, não adianta ir para a próxima página
+          } catch (e) { console.warn(e); }
+        }
       }
     }
+    if (out.length < limit) fromList(false).forEach(t => addT(t, 'lista', true));
   }
-  // 3) Último recurso: itens da lista que não batem com tudo e o que está em alta
-  if (out.length < want) listFor(false).forEach(t => add(t, 'lista', true));
-  if (out.length < want) { try { (await movies.trending()).filter(t => t.media_type === type && !seen.has(key(t))).forEach(t => add(t, 'novo', true)); } catch (e) { console.warn(e); } }
   return out.slice(0, want);
 }
 
 const pickT = t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, year: t.year, poster_path: t.poster_path, genre_ids: t.genre_ids || [], runtime: t.runtime || null, vote: t.vote || 0, overview: (t.overview || '').slice(0, 280) });
 
-// Itens que os dois aprovaram, na ordem das cartas
+// Itens que todos aprovaram, na ordem das cartas
 export function matches(session, votes, members) {
-  if (!session || !members.length) return []; // sozinho: o primeiro sim já é o escolhido
+  if (!session || !members.length) return []; // sozinho: o que eu curti já vale
   return session.candidates.filter(c =>
     members.every(m => votes.some(v => v.user_id === m.id && v.item_key === key(c) && v.vote)));
 }

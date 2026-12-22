@@ -4,20 +4,8 @@ import { state, movies } from './api.js';
 
 const key = t => `${t.media_type}:${t.tmdb_id}`;
 
-// Vibes do cadastro de gosto (cada uma com uma figurinha do Tutscine)
-export const VIBES = [
-  { id: 'pipoca', label: 'Ação e aventura', movie: [28, 12], tv: [10759] },
-  { id: 'cafe', label: 'Comédia de conforto', movie: [35], tv: [35] },
-  { id: 'coroa', label: 'Romance e contos de fada', movie: [10749, 14], tv: [10765] },
-  { id: 'boina', label: 'Crime e gângster', movie: [80], tv: [80] },
-  { id: 'balanca', label: 'Drama e história real', movie: [18, 36, 99], tv: [18, 99] },
-  { id: 'pinscher-dourada', label: 'Suspense e terror', movie: [53, 27], tv: [9648] },
-  { id: 'pinscher-pretinho', label: 'Animação e fofura', movie: [16, 10751], tv: [16, 10751] },
-  { id: 'orquidea', label: 'Mistério e ficção', movie: [9648, 878], tv: [9648, 10765] },
-  { id: 'bola', label: 'Esporte e superação', movie: [], tv: [], kw: '6075' },
-];
-const vibe = id => VIBES.find(v => v.id === id);
-export const genresOf = (ids, type) => [...new Set((ids || []).flatMap(id => vibe(id)?.[type] || []))];
+import { genre, genresOf } from './genres.js';
+export { genresOf };
 
 const HIDE = 'tutscine-recs-hidden';
 const hidden = () => { try { return JSON.parse(localStorage.getItem(HIDE)) || []; } catch { return []; } };
@@ -57,15 +45,14 @@ export async function recommendations(taste, { fresh = false, limit = 12 } = {})
 
   // 2) A partir das vibes escolhidas (ou do que está bombando, se não houver nada)
   if (pool.size < limit * 2) {
-    const vs = (t.vibes || []).slice(0, 4);
-    const jobs = vs.length ? vs.flatMap(id => types.map(ty => ({ ty, v: vibe(id) }))) : types.map(ty => ({ ty }));
+    const vs = [...(t.vibes || [])].sort(() => Math.random() - .5).slice(0, 4);
+    const jobs = vs.length ? vs.flatMap(id => types.map(ty => ({ ty, v: genre(id) })).filter(j => j.v[j.ty].length)) : types.map(ty => ({ ty }));
     await Promise.all(jobs.map(async ({ ty, v }) => {
       const p = { sort_by: 'popularity.desc', 'vote_average.gte': '7', 'vote_count.gte': ty === 'movie' ? '400' : '200', page: String(1 + Math.floor(Math.random() * 2)) };
       if (v?.[ty]?.length) p.with_genres = v[ty].join('|');
-      if (v?.kw) p.with_keywords = v.kw;
       if (nope.size) p.without_genres = [...nope].join(',');
       if (t.origin === 'br') p.with_origin_country = 'BR';
-      try { (await movies.discover(ty, p)).forEach((x, i) => put(x, 2 + (20 - i) / 10, v ? `Combina com a sua vibe: ${v.label.toLowerCase()}` : 'Em alta, bem avaliado')); } catch (e) { console.warn(e); }
+      try { (await movies.discover(ty, p)).forEach((x, i) => put(x, 2 + (20 - i) / 10, v ? `Você curte ${v.label.toLowerCase()}` : 'Em alta, bem avaliado')); } catch (e) { console.warn(e); }
     }));
   }
   // Variedade: no máximo 3 sugestões pelo mesmo motivo, depois completa

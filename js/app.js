@@ -2,11 +2,12 @@
 import { alerts } from './api.js';
 import { sb, demo, configured, tmdbConfigured, auth, state, subscribe, loadCouple, refresh, couples, profile, entries, shared, watch, decide, movies, img, friends, push, activityHooks , taste } from './api.js';
 import { VAPID_PUBLIC_KEY } from './config.js';
-import { MODES, questionsFor, presetFor, buildCandidates, matches, key } from './decide.js';
+import { MODES, questionsFor, presetFor, optionsOf, buildCandidates, matches, key } from './decide.js';
 import { installDemo } from './demo.js';
 import { ARTS, coupleArt } from './art.js';
 import { STICKERS, sticker, hasSticker } from './stickers.js';
-import { VIBES, genresOf, recommendations, hideRec } from './recs.js';
+import { recommendations, hideRec } from './recs.js';
+import { GENRES, genresOf, migrateTaste } from './genres.js';
 import { computeRetro, shareText } from './retro.js';
 import { festaHoje, FESTAS, startFesta, stopFesta } from './festa.js';
 
@@ -529,13 +530,13 @@ view.addEventListener('click', e => { const r = e.target.closest('[data-rec]'); 
 
 // Cadastro de gosto: curto, divertido e opcional
 function tasteSheet() {
-  const t = { vibes: [], nope: [], kind: 'both', origin: 'tanto', loved: [], ...(myTaste || {}) };
+  const t = { vibes: [], nope: [], kind: 'both', origin: 'tanto', loved: [], ...(migrateTaste(myTaste) || {}) };
   let step = 0, picks = null;
-  const chips = (sel, avoid = []) => `<div class="vibes">${VIBES.filter(v => !avoid.includes(v.id)).map(v => `<button type="button" class="vibe" data-v="${v.id}" aria-pressed="${sel.includes(v.id)}">${sticker(v.id)}<span>${esc(v.label)}</span></button>`).join('')}</div>`;
+  const chips = (sel, avoid = []) => `<div class="vibes">${GENRES.filter(v => !avoid.includes(v.id)).map(v => `<button type="button" class="vibe" data-v="${v.id}" aria-pressed="${sel.includes(v.id)}"><span class="ge">${v.emoji}</span><span>${esc(v.label)}</span></button>`).join('')}</div>`;
   const seg = (id, val, opts) => `<div class="seg wrap" data-seg="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${val === v}">${l}</button>`).join('')}</div>`;
   const steps = [
-    () => `<p class="eyebrow">1 de 4</p><h2>Do que você gosta?</h2><p class="muted">Escolha quantas quiser. É assim que o Tutscine começa a te conhecer.</p>${chips(t.vibes)}`,
-    () => `<p class="eyebrow">2 de 4</p><h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
+    () => `<p class="eyebrow">1 de 4</p><h2>Eiii, jogador! Do que você gosta?</h2><p class="muted">Um gênero por vez: dá pra amar suspense e fugir de terror. Marque quantos quiser.</p>${chips(t.vibes)}`,
+    () => `<p class="eyebrow">2 de 4</p><h2>E o que não desce de jeito nenhum?</h2><p class="muted">A verdade tem que ser dita. Isso nunca vai aparecer nas suas sugestões. Se curte de tudo, é só seguir.</p>${chips(t.nope, t.vibes)}`,
     () => `<p class="eyebrow">3 de 4</p><h2>Seu jeito de assistir</h2><p class="lbl">Filmes ou séries?</p>${seg('kind', t.kind, [['movie', 'Filmes'], ['tv', 'Séries'], ['both', 'Os dois']])}
       <p class="lbl">Nacional ou gringo?</p>${seg('origin', t.origin, [['br', 'Nacional'], ['gringo', 'Gringo'], ['tanto', 'Tanto faz']])}
       <p class="lbl">Quais streamings você tem? <span class="muted small">(opcional)</span></p>${svcChips(t.services || [])}
@@ -957,20 +958,25 @@ function empty(title, text, action) {
 
 /* ---------------- Vamos assistir o quê? ---------------- */
 let quiz = null; // { step, answers }
+const quizQs = () => quiz.qs.filter(q => !q.when || q.when(quiz.answers));
 function decideView() {
   const s = state.session;
   const ms = state.members;
   if (quiz) {
     if (quiz.step === 'loading') return `<div class="empty-state">${emptyArt()}<h2>Separando ${prefs.foco ? 5 : 8} opções…</h2><p>Juntando a lista de vocês com o que combina com hoje.</p></div>`;
-    const q = quiz.qs[quiz.step];
+    const qs = quizQs(), q = qs[quiz.step];
     const md = MODES.find(m => m.id === quiz.mode);
-    return `<div class="step"><div class="progress">${quiz.qs.map((_, i) => `<i class="${i <= quiz.step ? 'on' : ''}"></i>`).join('')}</div>
-      <p class="muted small mode-line"><span class="mini-art">${MODE_ART[md.id]}</span>${esc(md.name)} · ${quiz.step + 1} de ${quiz.qs.length}</p>
-      <h1>${esc(q.title)}</h1>
-      <div class="options">${q.options.map((o, i) => `<button class="option" style="--i:${i}" data-ans="${o.v}"><b>${esc(o.label)}</b><small>${esc(o.hint)}</small></button>`).join('')}</div>
+    const sel = Array.isArray(quiz.answers[q.id]) ? quiz.answers[q.id] : [];
+    const opts = optionsOf(q, quiz.answers);
+    return `<div class="step"><div class="progress">${qs.map((_, i) => `<i class="${i <= quiz.step ? 'on' : ''}"></i>`).join('')}</div>
+      <p class="muted small mode-line"><span class="mini-art">${MODE_ART[md.id]}</span>${esc(md.name)} · ${quiz.step + 1} de ${qs.length}</p>
+      <h1>${esc(q.title)}</h1>${q.hint ? `<p class="muted">${esc(q.hint)}</p>` : ''}
+      ${q.multi ? `<div class="gpick">${opts.map((o, i) => `<button class="gchip${o.v === 'tanto' ? ' any' : ''}" style="--i:${i}" data-multi="${o.v}" aria-pressed="${sel.includes(o.v)}">${esc(o.label)}</button>`).join('')}</div>
+        <button class="btn" data-act="multi-ok" ${sel.length ? '' : 'disabled'}>${sel.length ? (sel.includes('tanto') ? 'Bora, me surpreenda' : `Continuar com ${sel.length}`) : 'Escolha pelo menos um'}</button>`
+      : `<div class="options">${opts.map((o, i) => `<button class="option" style="--i:${i}" data-ans="${o.v}"><b>${esc(o.label)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</button>`).join('')}</div>`}
       <button class="btn ghost" data-act="quit">Cancelar</button></div>`;
   }
-  if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<h1>Vamos assistir o quê?</h1>
+  if (!s || s.status === 'closed') return `<section class="hero tiffany">${heroArt()}<p class="eyebrow">Eiii, jogador!</p><h1>Vamos assistir o quê?</h1>
       <p>${solo() ? `Escolha o modo, responda as perguntas e receba até ${prefs.foco ? 5 : 8} opções. O primeiro sim é o escolhido. A dois, cada um vota no próprio celular e vira match.` : `Escolham o modo, respondam as perguntas e recebam até ${prefs.foco ? 5 : 8} opções. Cada um diz sim ou não no próprio celular. Deu match, tá decidido.`}</p></section>
       <div class="modes">${MODES.map((m, i) => `<button class="mode" style="--i:${i}" data-mode="${m.id}"><span class="art">${MODE_ART[m.id]}</span><b>${esc(m.name)}</b><small>${esc(m.hint)}</small></button>`).join('')}</div>
       ${ms.length < 2 ? '<p class="muted small" style="margin-top:12px">Quer decidir a dois, com match? <a href="#/juntos">Conecte seu par</a>.</p>' : ''}
@@ -1006,7 +1012,7 @@ function decideView() {
       return `<article class="pick ${v === true ? 'liked' : v === false ? 'nope' : ''} ${mt && !alone ? 'is-match' : ''}" style="--i:${i}">
         <button class="pick-poster" data-pick-info="${esc(k)}" aria-label="Detalhes de ${esc(c.title)}">${poster(c, 'w342')}${mt && !alone ? '<span class="match-badge">Match!</span>' : ''}</button>
         <div class="pick-body"><h3>${esc(c.title)}</h3>
-          ${onMine(c)}<p class="small muted">${c.vote ? pub(c.vote) + ' · ' : ''}${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${c.from === 'lista' ? ' · da lista' : ''}${c.relaxed ? ' · parecido' : ''}</p>
+          ${onMine(c)}<p class="small muted">${c.vote ? pub(c.vote) + ' · ' : ''}${kind(c)}${c.year ? ' · ' + c.year : ''}${c.runtime ? ' · ' + c.runtime + ' min' : ''}${!c.why && c.from === 'lista' ? ' · da lista' : ''}</p>${c.why ? `<p class="why small">${c.relaxed ? 'Chegou perto: ' : 'Porque: '}${esc(c.why)}</p>` : ''}
           ${c.overview ? `<p class="pick-ov">${esc(c.overview)}</p>` : ''}
           <div class="pick-btns"><button class="round sm" data-pv="0" data-k="${esc(k)}" aria-pressed="${v === false}" aria-label="Não"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
             <button class="round sm yes" data-pv="1" data-k="${esc(k)}" aria-pressed="${v === true}" aria-label="Curti"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor"/></svg></button>
@@ -1096,14 +1102,21 @@ view.addEventListener('click', async e => {
   const chip = t.closest('.chip'); if (chip) { filters[chip.parentElement.dataset.filter] = chip.dataset.v; return render(); }
   const mode = t.closest('[data-mode]');
   if (mode) { quiz = { mode: mode.dataset.mode, qs: questionsFor(mode.dataset.mode), step: 0, answers: { mode: mode.dataset.mode, ...presetFor(mode.dataset.mode) } }; lastRoute = ''; return render(); }
+  const mu = t.closest('[data-multi]');
+  if (mu && quiz) {
+    const q = quizQs()[quiz.step]; let arr = Array.isArray(quiz.answers[q.id]) ? quiz.answers[q.id] : [];
+    const v = mu.dataset.multi;
+    arr = arr.includes(v) ? arr.filter(x => x !== v) : v === 'tanto' ? ['tanto'] : [...arr.filter(x => x !== 'tanto'), v];
+    quiz.answers[q.id] = arr; const y = scrollY; render(); scrollTo(0, y); return;
+  }
   const ans = t.closest('[data-ans]');
-  if (ans && quiz) {
-    quiz.answers[quiz.qs[quiz.step].id] = ans.dataset.ans;
-    if (quiz.step < quiz.qs.length - 1) { quiz.step++; lastRoute = ''; return render(); }
+  if ((ans || t.closest('[data-act="multi-ok"]')) && quiz) {
+    if (ans) quiz.answers[quizQs()[quiz.step].id] = ans.dataset.ans;
+    if (quiz.step < quizQs().length - 1) { quiz.step++; lastRoute = ''; return render(); }
     quiz.step = 'loading'; render();
     try {
       const want = prefs.foco ? 5 : 8;
-      let cands = await buildCandidates(quiz.answers, myServices().length ? want + 4 : want);
+      let cands = await buildCandidates(quiz.answers, myServices().length ? want + 4 : want, myTaste);
       cands = (await withProviders(cands)).slice(0, want);
       if (!cands.length) { quiz = null; toast('Não achei opções. Tenta outras respostas?'); return render(); }
       await decide.start(quiz.answers, cands);
@@ -1236,7 +1249,7 @@ async function enter() {
   // Todo mundo começa com o próprio espaço: o app funciona sozinho, e o par entra depois
   if (!c && !demo) { await couples.create(state.user.name || 'Eu'); c = await loadCouple(); }
   showApp(true);
-  myTaste = await taste.get().catch(() => null);
+  myTaste = migrateTaste(await taste.get().catch(() => null));
   render();
   checkAlerts();
   applyFesta(true);

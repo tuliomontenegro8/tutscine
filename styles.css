@@ -590,3 +590,12 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 @keyframes grow { from { transform: scaleY(0); } }
 @keyframes flip { from { opacity: 0; transform: rotateY(90deg); } }
 @keyframes wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+/* Pergunta de gênero (vários de uma vez) e motivo de cada opção */
+.gpick { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+.gchip { padding: 10px 14px; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 15px; }
+.gchip[aria-pressed="true"] { border-color: var(--tiffany); background: var(--tiffany-soft); }
+.gchip.any { border-style: dashed; }
+.step .btn[disabled] { opacity: .5; }
+.vibe .ge { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--tiffany-soft); display: grid; place-items: center; font-size: 21px; }
+.why { margin: 4px 0 0; color: var(--caramel-ink); font-weight: 600; }
