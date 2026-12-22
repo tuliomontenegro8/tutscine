@@ -447,7 +447,7 @@ function meSheet() {
     ${diasNaoSaoHoras(dIn) ? `<p class="muted small days-line">No Tutscine há ${dIn.toLocaleString('pt-BR')} dias. E ${esc(diasNaoSaoHoras(dIn))}</p>` : ''}
     ${festaHoje() ? `<label class="switch-row" style="margin:0 0 12px"><span><b>Enfeites de ${esc(FESTAS[festaHoje()]?.nome || 'datas')}</b><small class="muted">Decoração leve nas datas comemorativas.</small></span><input type="checkbox" id="festa-on" ${prefs.festaOff ? '' : 'checked'}></label>` : ''}
     <label class="switch-row foco-row" style="margin:0 0 16px"><span><b>Modo foco</b><small class="muted">Lembretes gentis no seu diário, recadinhos carinhosos, menos animação, letra maior e só 5 opções no O que ver? Bom pra quem se distrai fácil, ou pra qualquer um.</small></span><input type="checkbox" id="foco" ${prefs.foco ? 'checked' : ''}></label>
-    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button><button class="btn ghost" id="me-svc">📺 Meus streamings</button></div>
+    <div class="me-actions"><button class="btn ghost" id="me-push">🔔 Avisos no celular</button><button class="btn ghost" id="me-code">🔑 Código de recuperação</button><button class="btn ghost" id="me-pw">🔒 Mudar senha</button><button class="btn ghost" id="me-svc">📺 Meus streamings</button><button class="btn ghost" id="me-taste">🎬 ${myTaste?.done ? 'Atualizar meu gosto' : 'Contar meu gosto'}</button></div>
     <form class="form" id="f-me">
       <label class="f">Seu nome<input type="text" id="me-name" value="${esc(m.display_name)}" autocomplete="nickname"></label>
       <label class="f">Nome do seu cantinho<input type="text" id="me-space" value="${esc(m.space_name || '')}" placeholder="${esc('Cine ' + first(m))}" maxlength="40"><small class="muted">É o título do seu diário. Seus amigos e seu par também veem.</small></label>
@@ -470,6 +470,7 @@ function meSheet() {
     $('#festa-on', s)?.addEventListener('change', e => { setPref('festaOff', !e.target.checked); applyFesta(); });
     $('#me-push', s).onclick = () => { closeSheet(); setTimeout(activitySheet, 250); };
     $('#me-svc', s).onclick = () => { closeSheet(); setTimeout(servicesSheet, 250); };
+    $('#me-taste', s).onclick = () => { closeSheet(); setTimeout(tasteSheet, 250); };
     $('#me-pw', s).onclick = () => { closeSheet(); setTimeout(passwordSheet, 250); };
     $('#me-code', s).onclick = async () => {
       const b = $('#me-code', s);
@@ -534,6 +535,17 @@ async function fillRecs(fresh = false) {
 view.addEventListener('click', e => { const r = e.target.closest('[data-rec]'); if (r) titleSheet(recList[+r.dataset.rec]); });
 
 // Cadastro de gosto: curto, divertido e opcional
+const TASTE_V = 2; // 2 = gêneros separados (suspense ≠ terror)
+// Quem já tinha conta (respondeu na versão antiga ou pulou) recebe UM convite para refazer
+function tasteUpdateInvite() {
+  openSheet(`${head('Eiii, jogador!')}
+    <p>O cadastro de gosto ficou mais detalhado: agora cada gênero é separado. Dá pra amar suspense e fugir de terror, curtir aventura sem tanta ação.</p>
+    <p class="muted small">${myTaste?.done ? 'O que você já tinha marcado vem preenchido. É só ajustar.' : 'Leva 1 minuto e as indicações ficam bem mais certeiras.'}</p>
+    <div class="btns"><button class="btn" id="tu-go">Atualizar agora</button><button class="btn ghost" data-close>Depois</button></div>
+    <p class="muted small" style="text-align:center;margin-top:10px">Dá pra fazer quando quiser em Você › Atualizar meu gosto.</p>`, s => {
+    $('#tu-go', s).onclick = () => { closeSheet(); setTimeout(tasteSheet, 250); };
+  });
+}
 function tasteSheet() {
   const t = { vibes: [], nope: [], kind: 'both', origin: 'tanto', loved: [], ...(migrateTaste(myTaste) || {}) };
   let step = 0, picks = null;
@@ -588,12 +600,12 @@ function tasteSheet() {
     $('#t-next', s).onclick = async () => {
       if (step === 0) t.nope = t.nope.filter(x => !t.vibes.includes(x));
       if (step < steps.length - 1) { step++; return draw(s); }
-      myTaste = { ...t, done: true, at: new Date().toISOString() };
+      myTaste = { ...t, done: true, v: TASTE_V, at: new Date().toISOString() };
       await taste.save(myTaste);
       closeSheet(); go('#/decidir'); lastRoute = ''; render();
       setTimeout(() => toast('Pronto! Suas sugestões estão em "Pra você".'), 300);
     };
-    $('#t-skip', s).onclick = () => { closeSheet(); toast('Quando quiser, é só tocar em "Conte do que você gosta" no O que ver?'); };
+    $('#t-skip', s).onclick = () => { closeSheet(); toast('Quando quiser, é só tocar em "Atualizar meu gosto" na tela Você ou em Pra você.'); };
   });
 }
 
@@ -1289,7 +1301,9 @@ async function enter() {
   welcomeBack();
   const has = await auth.hasRecovery().catch(() => true); // se o banco ainda não tem a função, segue sem
   if (!has) { $('#splash').classList.add('out'); try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
-  if (!myTaste?.done && !prefs['tasteAsked-' + state.user.id]) { setPref('tasteAsked-' + state.user.id, true); setTimeout(tasteSheet, 400); }
+  const tk = 'tasteAsked-' + state.user.id, vk = 'tasteV' + TASTE_V + '-' + state.user.id;
+  if (!myTaste?.done && !prefs[tk]) { setPref(tk, true); setPref(vk, true); setTimeout(tasteSheet, 400); }
+  else if ((myTaste?.v || 1) < TASTE_V && !prefs[vk]) { setPref(vk, true); setTimeout(tasteUpdateInvite, 900); }
 }
 let unsub;
 async function start(session) {
