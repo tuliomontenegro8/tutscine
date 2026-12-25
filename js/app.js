@@ -840,11 +840,47 @@ function activitySheet() {
   openSheet(`${head('Avisos')}
     ${list.length ? `<div class="feed">${list.map((a, i) => `<button class="feed-item" style="--i:${i}" data-kind="${esc(a.kind)}"><span class="face sm" style="background:${esc(person(a.actor)?.color || '#0abab5')}">${face(person(a.actor))}</span><span>${esc(activityText(a))}<small>${ago(a.created_at)}</small></span></button>`).join('')}</div>`
     : '<p class="muted">Nada novo por aqui. Quando a outra pessoa registrar um filme, mexer na lista ou começar uma rodada, aparece aqui.</p>'}
-    <div class="push-box">${canPush ? '<button class="btn dark block" id="push-on">Receber avisos no celular</button><p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'
-      : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : !VAPID_PUBLIC_KEY ? 'Notificações no celular ainda não configuradas.' : 'Para receber avisos no celular: no iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o Tutscine por lá. No Android, use o Chrome.'}</p>`}</div>`, s => {
+    <div class="push-box" id="push-box">${canPush ? '<p class="muted small">Vendo como estão os avisos neste aparelho…</p>'
+      : `<p class="muted small">${demo ? 'Na versão publicada, dá para receber esses avisos como notificação no celular, mesmo com o app fechado. No iPhone, com o Tutscine na tela de início.' : !VAPID_PUBLIC_KEY ? 'Notificações no celular ainda não configuradas.' : push.ios() && !push.standalone() ? 'No iPhone, os avisos só funcionam com o Tutscine na tela de início: toque em Compartilhar › Adicionar à Tela de Início e abra pelo ícone.' : 'Para receber avisos no celular: no iPhone, toque em Compartilhar › Adicionar à Tela de Início e abra o Tutscine por lá. No Android, use o Chrome.'}</p>`}</div>`, s => {
     $('.feed', s)?.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; closeSheet(); go({ round: '#/decidir', match: '#/decidir', voted: '#/decidir', watch: '#/lista', shared: '#/juntos', love: '#/juntos', entry: '#/amigos', indica: '#/amigos', indica_resp: '#/amigos', veredito: '#/amigos', reacao: '#/', duelo: '#/amigos', duelo_fim: '#/amigos' }[b.dataset.kind] || '#/'); });
-    const pb = $('#push-on', s); if (pb) pb.onclick = async () => { try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste celular.'); pb.remove(); } catch (e) { toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); } };
+    if (canPush) pushBox($('#push-box', s));
   });
+}
+// Avisos no celular: mostra se estão ligados neste aparelho e deixa testar de verdade
+async function pushBox(box) {
+  if (!box) return;
+  const st = await push.status().catch(() => 'off');
+  const iosTip = push.ios() && !push.standalone() ? '<p class="muted small">No iPhone, abra o Tutscine pelo ícone da tela de início. Aberto pelo Safari, o iPhone não entrega os avisos.</p>' : '';
+  box.innerHTML = st === 'on'
+    ? `<p class="push-state on">🔔 Avisos ligados neste aparelho</p><button class="btn dark block" id="push-test">Testar aviso agora</button>
+       <p class="muted small" id="push-msg">Toque e feche o app: em alguns segundos o aviso deve aparecer na tela.</p>${iosTip}`
+    : st === 'denied'
+      ? `<p class="push-state">🔕 As notificações do Tutscine estão bloqueadas neste aparelho.</p><p class="muted small">${push.ios() ? 'No iPhone: Ajustes › Notificações › Tutscine › Permitir Notificações. Depois volte aqui.' : 'Libere nas configurações do navegador (cadeado ao lado do endereço) e volte aqui.'}</p>`
+      : `<button class="btn dark block" id="push-on">Receber avisos no celular</button>${iosTip || '<p class="muted small">No iPhone, funciona com o Tutscine adicionado à tela de início.</p>'}`;
+  const pb = $('#push-on', box);
+  if (pb) pb.onclick = async () => {
+    pb.disabled = true;
+    try { await push.enable(VAPID_PUBLIC_KEY); toast('Pronto! Avisos ligados neste aparelho.'); pushBox(box); }
+    catch (e) { pb.disabled = false; toast(e.message === 'denied' ? 'Notificação bloqueada nas configurações do celular.' : 'Não consegui ligar os avisos.'); console.warn(e); }
+  };
+  const tb = $('#push-test', box), msg = $('#push-msg', box);
+  if (tb) tb.onclick = async () => {
+    tb.disabled = true; msg.textContent = 'Mandando…';
+    try { await push.sync(VAPID_PUBLIC_KEY); msg.textContent = pushVerdict(await push.test()); }
+    catch (e) { msg.textContent = /404|not found/i.test(e.message) ? 'A função de avisos não respondeu. Ela precisa ser publicada de novo no Supabase.' : 'Não consegui testar: ' + e.message.slice(0, 160); }
+    tb.disabled = false;
+  };
+}
+function pushVerdict(r) {
+  if (!r) return 'A função respondeu vazio.';
+  if (r.config && !r.config.vapid) return 'As chaves de aviso (VAPID) no Supabase estão com problema: ' + (r.config.vapidError || 'confira os segredos.');
+  if (!r.subs) return 'O banco não tem este aparelho cadastrado. Toque em "Receber avisos" de novo.';
+  const bad = (r.results || []).filter(x => !x.ok);
+  if (!bad.length) return `Enviado para ${r.subs} aparelho${r.subs > 1 ? 's' : ''}. Se não apareceu, confira se as notificações do Tutscine estão permitidas nos ajustes do celular.`;
+  const b = bad[0], why = b.reason || '';
+  if (/BadJwtToken|InvalidJwt|jwt/i.test(why) || b.status === 403) return `A ${b.service} recusou a assinatura do aviso (${b.status}). Quase sempre é o segredo VAPID_SUBJECT: tem que ser mailto: e o e-mail colado, sem espaço nem parênteses.${r.config?.subjectOk === false ? ' E ele está fora desse formato agora.' : ''}`;
+  if (b.status === 404 || b.status === 410) return 'O endereço deste aparelho tinha vencido e foi apagado. Feche e abra o app e teste de novo.';
+  return `A ${b.service} recusou o aviso (${b.status || 'sem resposta'}): ${why.slice(0, 140)}`;
 }
 activityHooks.add(a => { if (a.kind === 'stream') return; toast(activityText(a)); renderBell(); if (a.kind === 'love') { lastRoute = ''; render(); } });
 
@@ -1601,6 +1637,7 @@ async function enter() {
   checkAlerts();
   applyFesta(true);
   welcomeBack();
+  if (!demo && VAPID_PUBLIC_KEY) push.sync(VAPID_PUBLIC_KEY).catch(e => console.warn('push', e));
   const has = await auth.hasRecovery().catch(() => true); // se o banco ainda não tem a função, segue sem
   if (!has) { $('#splash').classList.add('out'); try { await new Promise(r => setTimeout(r, 500)); await codeSheet(await auth.recoveryCode(), true); } catch (e) { console.warn(e); } }
   const tk = 'tasteAsked-' + state.user.id, vk = 'tasteV' + TASTE_V + '-' + state.user.id;

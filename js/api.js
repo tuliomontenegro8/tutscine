@@ -217,16 +217,48 @@ export const friends = {
 };
 
 // Notificações no celular (Web Push). Precisa da chave pública VAPID no config.js.
+const b64key = v => Uint8Array.from(atob(v.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(v.length / 4) * 4, '=')), c => c.charCodeAt(0));
+const sameKey = (sub, key) => { const k = sub?.options?.applicationServerKey; if (!k) return true; const a = new Uint8Array(k); return a.length === key.length && a.every((x, i) => x === key[i]); };
+const saveSub = sub => { const json = sub.toJSON(); return sb.from('push_subscriptions').upsert({ endpoint: json.endpoint, user_id: state.user.id, subscription: json }).then(must); };
 export const push = {
   supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  // iPhone/iPad só recebem push com o app aberto pelo ícone da tela de início
+  ios: () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  standalone: () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  // 'on' (ligado neste aparelho), 'off', 'denied', 'unsupported'
+  status: async () => {
+    if (!push.supported()) return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    return sub && Notification.permission === 'granted' ? 'on' : 'off';
+  },
   enable: async vapid => {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') throw new Error('denied');
     const reg = await navigator.serviceWorker.ready;
-    const key = Uint8Array.from(atob(vapid.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(vapid.length / 4) * 4, '=')), c => c.charCodeAt(0));
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    const json = sub.toJSON();
-    await sb.from('push_subscriptions').upsert({ endpoint: json.endpoint, user_id: state.user.id, subscription: json }).then(must);
+    const key = b64key(vapid);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !sameKey(sub, key)) { await sub.unsubscribe().catch(() => { }); sub = null; } // chave mudou: refaz
+    sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    await saveSub(sub);
+  },
+  // Ao abrir o app: se o aparelho já tem avisos ligados, garante que o banco conhece o endereço atual
+  // (o iPhone às vezes troca o endereço, e um envio recusado apaga o antigo)
+  sync: async vapid => {
+    if (!push.supported() || Notification.permission !== 'granted' || !state.user) return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const key = b64key(vapid);
+    if (sub && !sameKey(sub, key)) { await sub.unsubscribe().catch(() => { }); sub = null; }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => null);
+    if (sub) await saveSub(sub);
+  },
+  // Pede para a função mandar um aviso de teste só para os meus aparelhos
+  test: async () => {
+    const { data, error } = await sb.functions.invoke('notify', { body: { test: true } });
+    if (error) { let msg = error.message; try { msg = await error.context?.text?.() || msg; } catch { } throw new Error(msg); }
+    return data;
   },
 };
 
